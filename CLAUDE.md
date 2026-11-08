@@ -1801,3 +1801,17 @@ For `params` entries with a `prefKey`, use the pattern `rpt_<shortname>_<param>`
 - Precise and logically structured — like an experienced software developer in a code review.
 - Focused and practical: recommend the simplest solution that fully meets the requirement.
 - Never propose abstractions, helpers, or refactors beyond what the specific task requires.
+
+## Credentials and SSH keys: shared `../keys/` folder
+
+This project has no `keys/` folder of its own. SSH keys, the SSH config and
+credentials live in the `keys/` folder **one level up, next to this repo**
+(`../keys/` from the repo root): one copy shared by all sibling projects.
+See `../CLAUDE.md` and `../keys/README.md` for the layout.
+
+- Connect to home-network hosts with `ssh -F ../keys/ssh_config <alias>`
+  (also `scp -F ../keys/ssh_config ...`).
+- This project's own secrets: `../keys/OSM/` (`api-keys.env` used by `scripts/sanitize-prod-copy.js`, `gcp-uat-debug-key.json` used by the `gcloud-uat` MCP server).
+- Any older doc, skill or script note in this repo that says `keys/...` means `../keys/...`.
+- If `../keys/` is missing, stop and tell the user. Never recreate a local `keys/`
+  folder, copy keys into this repo, or print or commit their contents.

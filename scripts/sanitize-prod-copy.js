@@ -60,7 +60,7 @@
  * value (and for --env / overwrite confirmation) instead of failing.
  *
  * --env=CODE — restoring a working API key:
- *   keys/api-keys.env (gitignored) holds one raw API key per test
+ *   ../keys/OSM/api-keys.env (gitignored) holds one raw API key per test
  *   environment (e.g. UAT_BACKUP_API_KEY, DEV_TEST_API_KEY) plus that same
  *   environment's own HMAC secret as <ENV>_API_KEY_HASH_SECRET (e.g.
  *   UAT_API_KEY_HASH_SECRET, DEV_API_KEY_HASH_SECRET) — each environment has
@@ -88,9 +88,9 @@ const archiver = require('archiver');
 const unzipper = require('unzipper');
 
 // Local, gitignored file holding one raw API key per test environment plus
-// the shared HMAC secret used to hash them — see keys/api-keys.env itself
+// the shared HMAC secret used to hash them — see ../keys/OSM/api-keys.env itself
 // for the exact format. Only read when --env is used.
-const KEYS_ENV_PATH = path.join(__dirname, '..', 'keys', 'api-keys.env');
+const KEYS_ENV_PATH = path.join(__dirname, '..', '..', 'keys', 'OSM', 'api-keys.env'); // shared ~codeRepo/keys/ folder
 
 const DELETE_ALL_TABLES = [
   'users',
@@ -163,7 +163,7 @@ function buildMemberEmail(row, domain, usedEmails) {
 // services/db/api-keys.js — so the raw key alone is not enough; the target
 // environment's OWN apiKeyHashSecret (API_KEY_HASH_SECRET / SESSION_SECRET,
 // config.js) is required too, and each environment has a different one.
-// keys/api-keys.env stores one <ENV>_API_KEY_HASH_SECRET per environment
+// ../keys/OSM/api-keys.env stores one <ENV>_API_KEY_HASH_SECRET per environment
 // alongside its <ENV>_..._API_KEY raw key.
 // ---------------------------------------------------------------------------
 
@@ -216,7 +216,7 @@ function resolveEnvironmentApiKey(envCode) {
 }
 
 // Environment codes derived from every *_API_KEY variable (excluding
-// *_API_KEY_HASH_SECRET) in keys/api-keys.env — e.g. "UAT_BACKUP_API_KEY"
+// *_API_KEY_HASH_SECRET) in ../keys/OSM/api-keys.env — e.g. "UAT_BACKUP_API_KEY"
 // contributes "UAT". Used to hint valid --env values at the interactive
 // prompt and to list what's actually available on a lookup failure.
 function listAvailableEnvironments() {
@@ -273,7 +273,7 @@ async function sanitizeDbFile(inputPath, outputPath, domain, mobile, apiKeyResto
       `INSERT INTO api_keys (name, key_prefix, key_hash, role, created_by, active) VALUES (?, ?, ?, 'superadmin', 'System', 1)`,
       [apiKeyRestoreName(apiKeyRestore), apiKeyRestore.prefix, apiKeyRestore.hash]
     );
-    console.log(`Restored api_keys row for "${apiKeyRestore.envCode}" (matched ${apiKeyRestore.matchedVar} in keys/api-keys.env)`);
+    console.log(`Restored api_keys row for "${apiKeyRestore.envCode}" (matched ${apiKeyRestore.matchedVar} in ../keys/OSM/api-keys.env)`);
   }
 
   for (const { table, column } of NULL_OUT_FK_COLUMNS) {
@@ -441,7 +441,7 @@ function sanitizeSqlFile(inputPath, outputPath, domain, mobile, apiKeyRestore) {
   console.log(`Updated  ${result.membersUpdated} members  (email, mobile, messengerId)`);
   console.log(`Dropped  ${result.rowsDropped} row(s) from: ${DELETE_ALL_TABLES.join(', ')}`);
   if (apiKeyRestore) {
-    console.log(`Restored api_keys row for "${apiKeyRestore.envCode}" (matched ${apiKeyRestore.matchedVar} in keys/api-keys.env)`);
+    console.log(`Restored api_keys row for "${apiKeyRestore.envCode}" (matched ${apiKeyRestore.matchedVar} in ../keys/OSM/api-keys.env)`);
   }
   console.log(`\nDone.  ${outputPath}  is ready`);
 }
@@ -500,7 +500,7 @@ async function sanitizeZipFile(inputPath, outputPath, domain, mobile, apiKeyRest
   console.log(`Updated  ${result.membersUpdated} members  (email, mobile, messengerId)`);
   console.log(`Dropped  ${result.rowsDropped} row(s) from: ${DELETE_ALL_TABLES.join(', ')}`);
   if (apiKeyRestore) {
-    console.log(`Restored api_keys row for "${apiKeyRestore.envCode}" (matched ${apiKeyRestore.matchedVar} in keys/api-keys.env)`);
+    console.log(`Restored api_keys row for "${apiKeyRestore.envCode}" (matched ${apiKeyRestore.matchedVar} in ../keys/OSM/api-keys.env)`);
   }
   console.log(`Copied   ${kbEntries.length} knowledge-base file(s) unchanged`);
   console.log(`\nDone.  ${outputPath}  is ready`);

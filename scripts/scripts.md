@@ -520,7 +520,7 @@ node scripts/sanitize-prod-copy.js <input> <output> <email-domain> <mobile-numbe
 node scripts/sanitize-prod-copy.js
 ```
 
-Leaving out any of the four required arguments (not just running with zero args) switches the whole run to interactive mode — the script prompts for each missing value, including `--env` and an overwrite confirmation if the output file already exists. The `--env` prompt lists the environment codes actually found in `keys/api-keys.env` (e.g. `[DEV/PRD/TST/UAT]`), derived from its `*_API_KEY` variable names. Non-interactive runs (all four args given on the command line) never prompt — an existing output file without `--force` fails immediately, so it's safe to use in CI/automation.
+Leaving out any of the four required arguments (not just running with zero args) switches the whole run to interactive mode — the script prompts for each missing value, including `--env` and an overwrite confirmation if the output file already exists. The `--env` prompt lists the environment codes actually found in `../keys/OSM/api-keys.env` (e.g. `[DEV/PRD/TST/UAT]`), derived from its `*_API_KEY` variable names. Non-interactive runs (all four args given on the command line) never prompt — an existing output file without `--force` fails immediately, so it's safe to use in CI/automation.
 
 **Prerequisites**
 
@@ -558,11 +558,11 @@ Tables that don't exist yet in an older dump are skipped automatically (checked 
 
 **`--env=CODE` — restoring a working API key instead of deleting them all**
 
-`keys/api-keys.env` (gitignored, local-only — see the file itself) holds, per test environment: one raw API key (e.g. `UAT_BACKUP_API_KEY`, `DEV_TEST_API_KEY`) and that same environment's own HMAC secret as `<ENV>_API_KEY_HASH_SECRET` (e.g. `UAT_API_KEY_HASH_SECRET`, `DEV_API_KEY_HASH_SECRET`) — each environment has a different secret, matching its own `API_KEY_HASH_SECRET` (or `SESSION_SECRET`, its fallback — see `config.js`). `--env=UAT` finds the raw-key variable starting with `UAT_` and ending in `_API_KEY`, and the `UAT_API_KEY_HASH_SECRET` variable, then inserts a fresh `api_keys` row with `key_hash = HMAC-SHA256(rawKey, thatEnvironmentsSecret)` — the exact algorithm `hashKey()` in `services/db/api-keys.js` uses — so that raw key keeps authenticating once this sanitized copy is deployed to that environment. `key_prefix` and `role` (`superadmin`) are set the same way `generateApiKey()` does.
+`../keys/OSM/api-keys.env` (gitignored, local-only — see the file itself) holds, per test environment: one raw API key (e.g. `UAT_BACKUP_API_KEY`, `DEV_TEST_API_KEY`) and that same environment's own HMAC secret as `<ENV>_API_KEY_HASH_SECRET` (e.g. `UAT_API_KEY_HASH_SECRET`, `DEV_API_KEY_HASH_SECRET`) — each environment has a different secret, matching its own `API_KEY_HASH_SECRET` (or `SESSION_SECRET`, its fallback — see `config.js`). `--env=UAT` finds the raw-key variable starting with `UAT_` and ending in `_API_KEY`, and the `UAT_API_KEY_HASH_SECRET` variable, then inserts a fresh `api_keys` row with `key_hash = HMAC-SHA256(rawKey, thatEnvironmentsSecret)` — the exact algorithm `hashKey()` in `services/db/api-keys.js` uses — so that raw key keeps authenticating once this sanitized copy is deployed to that environment. `key_prefix` and `role` (`superadmin`) are set the same way `generateApiKey()` does.
 
-An unrecognised `--env`, or one missing its `<ENV>_API_KEY_HASH_SECRET`, fails fast (before any file is touched or written) with the list of environment variables actually found in `keys/api-keys.env`.
+An unrecognised `--env`, or one missing its `<ENV>_API_KEY_HASH_SECRET`, fails fast (before any file is touched or written) with the list of environment variables actually found in `../keys/OSM/api-keys.env`.
 
-Never paste a live secret into a chat/terminal session with an AI assistant to fill these in — for an environment reachable via SSH, extract the value with a targeted, output-redirected command (e.g. `docker exec <container> sh -c 'printf "%s" "${API_KEY_HASH_SECRET:-$SESSION_SECRET}"' >> keys/api-keys.env`, appending directly to the file) so the value is never displayed or echoed back.
+Never paste a live secret into a chat/terminal session with an AI assistant to fill these in — for an environment reachable via SSH, extract the value with a targeted, output-redirected command (e.g. `docker exec <container> sh -c 'printf "%s" "${API_KEY_HASH_SECRET:-$SESSION_SECRET}"' >> ../keys/OSM/api-keys.env`, appending directly to the file) so the value is never displayed or echoed back.
 
 **Deliberately not touched** (residual, low-risk PII surface — see the header comment in the script for the full rationale)
 
