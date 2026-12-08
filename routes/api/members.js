@@ -15,6 +15,12 @@ function isForeignKeyError(err) {
   return err && err.message && err.message.toLowerCase().includes('foreign key');
 }
 
+// Returns true when the unique employee-number index rejects a duplicate
+function isDuplicateEmployeeNumber(err) {
+  return err && err.message && err.message.includes('UNIQUE') && err.message.includes('employee_number');
+}
+const DUPLICATE_EMPLOYEE_NUMBER = 'Another member already has this employee number.';
+
 router.get("/", hasRole("admin"), async (req, res) => {
   try {
     const { limit, offset, search, sortBy, sortDir } = req.query;
@@ -47,10 +53,12 @@ router.post("/", hasRole("admin"), validateMember, async (req, res) => {
       memberId: id,
       memberName: formatMemberName(req.body.rank, req.body.last_name, req.body.first_name, req.body.name),
       email: req.body.email,
+      employeeNumber: req.body.employee_number || null,
       notificationPreference: req.body.notificationPreference || 'email',
     });
     res.json({ id });
   } catch (e) {
+    if (isDuplicateEmployeeNumber(e)) return res.status(409).json({ error: DUPLICATE_EMPLOYEE_NUMBER });
     res.status(500).json({ error: e.message });
   }
 });
@@ -65,10 +73,12 @@ router.put("/:id", hasRole("admin"), validateMember, async (req, res) => {
       memberName: formatMemberName(req.body.rank, req.body.last_name, req.body.first_name, req.body.name),
       email: req.body.email,
       enabled: req.body.enabled,
+      ...('employee_number' in req.body ? { employeeNumber: req.body.employee_number || null } : {}),
       notificationPreference: req.body.notificationPreference,
     });
     res.json({ success: true });
   } catch (e) {
+    if (isDuplicateEmployeeNumber(e)) return res.status(409).json({ error: DUPLICATE_EMPLOYEE_NUMBER });
     res.status(500).json({ error: e.message });
   }
 });
@@ -200,6 +210,9 @@ router.post("/import", hasRole("admin"), async (req, res) => {
     });
     res.json({ success: true });
   } catch (e) {
+    if (isDuplicateEmployeeNumber(e)) {
+      return res.status(409).json({ error: 'Import cancelled — an employee number in the file is duplicated or already belongs to another member.' });
+    }
     res.status(500).json({ error: e.message });
   }
 });

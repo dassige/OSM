@@ -15,6 +15,7 @@ jest.mock('../services/db', () => ({
     getMembers:             jest.fn(),
     getMembersPage:         jest.fn(),
     addMember:              jest.fn(),
+    updateMember:           jest.fn(),
     getMemberById:          jest.fn().mockResolvedValue({ name: 'Test Member' }),
     deleteMember:           jest.fn(),
     bulkDeleteMembers:      jest.fn(),
@@ -138,6 +139,49 @@ describe('Members API Endpoints (Isolated)', () => {
             expect(response.body).toHaveProperty('error', 'Validation Failed');
             expect(response.body).toHaveProperty('details');
             expect(db.addMember).not.toHaveBeenCalled();
+        });
+
+        it('passes the employee number through and logs it', async () => {
+            db.addMember.mockResolvedValue(4);
+            const response = await request(app)
+                .post('/api/members')
+                .send({ name: 'QFF Kenobi, O', employee_number: ' 900010 ', notificationPreference: 'email' });
+
+            expect(response.status).toBe(200);
+            expect(db.addMember).toHaveBeenCalledWith(expect.objectContaining({ employee_number: '900010' }));
+            expect(db.logEvent).toHaveBeenCalledWith('Test Admin', 'Member', 'Member Created',
+                expect.objectContaining({ memberId: 4, employeeNumber: '900010' }));
+        });
+
+        it('rejects an employee number with invalid characters', async () => {
+            const response = await request(app)
+                .post('/api/members')
+                .send({ name: 'QFF Kenobi, O', employee_number: '900 010!', notificationPreference: 'email' });
+
+            expect(response.status).toBe(400);
+            expect(db.addMember).not.toHaveBeenCalled();
+        });
+
+        it('returns 409 when the employee number already belongs to another member', async () => {
+            db.addMember.mockRejectedValue(new Error('SQLITE_CONSTRAINT: UNIQUE constraint failed: members.employee_number'));
+            const response = await request(app)
+                .post('/api/members')
+                .send({ name: 'QFF Kenobi, O', employee_number: '900010', notificationPreference: 'email' });
+
+            expect(response.status).toBe(409);
+            expect(response.body.error).toMatch(/already has this employee number/);
+            expect(db.logEvent).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('PUT /api/members/:id', () => {
+        it('returns 409 when the new employee number is already used', async () => {
+            db.updateMember.mockRejectedValue(new Error('SQLITE_CONSTRAINT: UNIQUE constraint failed: members.employee_number'));
+            const response = await request(app)
+                .put('/api/members/5')
+                .send({ name: 'QFF Kenobi, O', employee_number: '900010', notificationPreference: 'email' });
+
+            expect(response.status).toBe(409);
         });
     });
 

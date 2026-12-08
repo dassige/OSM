@@ -45,6 +45,53 @@
             .st-tab-btn { font-size: 0.88em; padding: 10px 8px; gap: 6px; }
             #btnRunAiTest { width: 100%; min-width: 0; }
         }
+
+        /* ── AMS Availability tab ── */
+        .ds-grid { display: grid; grid-template-columns: max-content 1fr; gap: 10px 20px; align-items: baseline; }
+        .ds-label { color: var(--text-muted); font-weight: 600; font-size: 0.9em; }
+        .ds-muted { color: var(--text-muted); font-size: 0.85em; }
+        .ds-warnings { margin: 0; padding-left: 18px; }
+        .ds-note { border-left: 4px solid var(--info); background: var(--bg-body); padding: 10px 14px; border-radius: 4px; }
+        .ds-drop { border: 2px dashed var(--border-color); border-radius: 6px; padding: 18px; background: var(--bg-body); transition: border-color 0.2s; }
+        .ds-drop.dragging { border-color: var(--primary); }
+        .ams-sub { margin: 14px 0 6px; font-size: 0.95em; }
+        .ams-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.78em; font-weight: 700; color: #fff; white-space: nowrap; }
+        .ams-available { background: var(--success); }
+        .ams-unavailable { background: var(--text-muted); }
+        .ams-standby { background: var(--warning); color: #212529; }
+        .ams-incident { background: var(--danger); }
+        .ams-other { background: var(--info); }
+        .ams-unlinked { background: var(--danger); }
+        #st-tab-ams .toolbar-btn-mobile { display: none; }
+
+        @media (max-width: 768px) {
+            #st-tab-ams .toolbar-btn-desktop { display: none; }
+            #st-tab-ams .toolbar-btn-mobile {
+                display: inline-flex; align-items: center; justify-content: center;
+                width: 36px; height: 36px; padding: 0; border-radius: 6px;
+            }
+            .ds-grid { grid-template-columns: 1fr; gap: 2px; }
+            .ds-grid .ds-label { margin-top: 8px; }
+            /* Filter accordion: collapsed by default on mobile */
+            #amsFilterBar {
+                display: none; flex-direction: column; gap: 6px; padding: 8px 10px;
+                background: var(--bg-card); border: 1px solid var(--border-color);
+                border-radius: 8px; margin-bottom: 10px;
+            }
+            #amsFilterBar.filter-expanded { display: flex; }
+            #amsFilterBar .filter-group {
+                flex: 0 0 auto !important; flex-direction: row !important; align-items: center;
+                gap: 8px; min-width: unset; width: 100%;
+            }
+            #amsFilterBar .filter-group > label { min-width: 7.5em; font-size: 12px; flex-shrink: 0; white-space: nowrap; }
+            #amsFilterBar .filter-group > select,
+            #amsFilterBar .filter-group > div { flex: 1; min-width: 0; }
+            #amsFilterBar .filter-group-date { flex-direction: column !important; align-items: stretch !important; gap: 4px; }
+            #amsFilterBar .filter-group-date > label { min-width: unset; }
+            #amsFilterBar .date-range-container { flex-direction: row !important; align-items: center; gap: 6px; width: 100%; }
+            #amsFilterBar .date-range-container .filter-date { width: auto !important; flex: 1; min-width: 0; }
+            #amsFilterBar .filter-actions { flex-direction: row; justify-content: flex-end; gap: 8px; }
+        }
     </style>
 </head>
 
@@ -83,6 +130,17 @@
                     <circle cx="16.5" cy="14.5" r="1.5"></circle>
                 </svg>
                 AI
+            </button>
+            <button class="st-tab-btn" data-tab="ams" title="Import FENZ AMS availability reports and browse the stored data">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                    <polyline points="9 16 11 18 15 14"></polyline>
+                </svg>
+                AMS Availability
             </button>
         </div>
 
@@ -259,6 +317,137 @@
             </div>
 
         </div><!-- /st-tab-ai -->
+
+        <!-- ══════════════════════════════════════════════════════════════
+             Tab: AMS Availability
+        ══════════════════════════════════════════════════════════════ -->
+        <div class="st-tab-panel" id="st-tab-ams">
+
+            <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+                <button onclick="amsRefresh()" class="btn-sm btn-primary toolbar-btn-desktop"
+                    title="Reload the AMS data, import history and people">Refresh</button>
+                <button onclick="amsRefresh()" class="btn-primary toolbar-btn-mobile"
+                    title="Reload the AMS data, import history and people">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline>
+                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="system-card">
+                <h2>Import AMS Availability Report</h2>
+                <p>Download the <strong>Availability Detail Report</strong> (CSV) for your brigade from the FENZ AMS web
+                    app and import it here. Reports can overlap: status changes already stored are recognised and not
+                    duplicated, and statuses that were still current at the end of an earlier report are closed or
+                    extended by the newer one.</p>
+                <div class="ds-drop" id="amsDropZone">
+                    <input type="file" id="amsFile" accept=".csv,text/csv" style="display:none"
+                        title="Select the AMS availability report CSV to import">
+                    <div class="file-picker">
+                        <button type="button" class="btn-primary file-picker-btn" id="amsChooseBtn"
+                            onclick="document.getElementById('amsFile').click()"
+                            title="Choose the AMS availability report CSV to import">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                            </svg>
+                            Choose CSV
+                        </button>
+                        <span class="file-picker-label" id="amsFileLabel">No file chosen — or drop the CSV here</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-success" id="amsImportBtn" onclick="amsImportReport()" disabled
+                    title="Import the chosen AMS report into OpReady"
+                    style="display:inline-flex; align-items:center; gap:8px; margin-top:12px;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    Import Report
+                </button>
+                <div id="amsImportResult" class="ds-note" style="display:none; margin-top:16px;"></div>
+            </div>
+
+            <div class="system-card">
+                <h2>Stored Data</h2>
+                <div id="amsSummary"><p class="ds-muted">Loading…</p></div>
+                <div style="margin-top:16px;">
+                    <button type="button" class="btn-danger" id="amsPurgeBtn" onclick="amsPurgeData()" disabled
+                        title="Permanently delete all stored AMS status changes and the import history">Purge All AMS Data</button>
+                </div>
+            </div>
+
+            <div class="system-card">
+                <h2>Import History</h2>
+                <p class="ds-muted">Every imported report, newest first. Hover the warnings count to read them.</p>
+                <div id="amsImportsTable"></div>
+            </div>
+
+            <div class="system-card">
+                <h2>People in AMS</h2>
+                <p>People are matched to members by <strong>FENZ employee number</strong>. When a member has no
+                    employee number yet, an import saves it automatically if the AMS name matches exactly one member.
+                    Anyone shown as <em>Not linked</em> needs their employee number set in
+                    <a href="members.html">Manage Members</a>.</p>
+                <div id="amsPeopleTable"></div>
+            </div>
+
+            <div class="system-card">
+                <h2>Status Changes</h2>
+                <div class="filter-section">
+                    <button class="filter-toggle-btn" id="amsFilterToggleBtn" onclick="amsToggleFilters()"
+                        title="Show or hide filters">
+                        <span style="display:flex; align-items:center; gap:8px;">
+                            Filters
+                            <span id="amsFilterActiveCount" style="display:none; background:var(--primary); color:#fff; border-radius:10px; padding:1px 8px; font-size:0.78em; font-weight:700;"></span>
+                        </span>
+                        <svg class="filter-chevron" xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="filter-bar" id="amsFilterBar">
+                        <div class="filter-group">
+                            <label for="amsFilterPerson">Person</label>
+                            <select id="amsFilterPerson" class="filter-select" title="Show only this person's status changes">
+                                <option value="">All people</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label for="amsFilterGroup">Status</label>
+                            <select id="amsFilterGroup" class="filter-select" title="Show only this kind of status">
+                                <option value="">All statuses</option>
+                                <option value="available">Available</option>
+                                <option value="unavailable">Unavailable</option>
+                                <option value="standby">Standby</option>
+                                <option value="incident">On incident</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                        <div class="filter-group filter-group-date">
+                            <label>Period</label>
+                            <div class="date-range-container">
+                                <input type="date" id="amsFilterFrom" class="filter-date" title="Show statuses active on or after this date">
+                                <input type="date" id="amsFilterTo" class="filter-date" title="Show statuses active on or before this date">
+                            </div>
+                        </div>
+                        <div class="filter-actions">
+                            <button onclick="amsApplyFilters()" class="btn-primary" style="height:38px;"
+                                title="Apply the selected filters">Apply</button>
+                            <button onclick="amsResetFilters()" class="btn-secondary" style="height:38px;"
+                                title="Clear the filters and show the last two weeks of data">Reset</button>
+                        </div>
+                    </div>
+                </div>
+                <p class="ds-muted" id="amsEventsNote" style="margin:8px 0;"></p>
+                <div id="amsEventsTable"></div>
+            </div>
+
+        </div><!-- /st-tab-ams -->
 
     </div>
 
@@ -829,6 +1018,8 @@
     <script src="toast.js"></script>
     <script src="utils.js"></script>
     <script src="datepicker.js"></script>
+    <script src="js/booking-table.js"></script>
+    <script src="js/system-tools-ams.js"></script>
     <script src="/js/pwa.js"></script>
 
 </body>

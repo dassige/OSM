@@ -2,6 +2,73 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.0] - 2026/12/09
+
+- feat: AMS availability import (phase 1) and member employee numbers
+
+Import the FENZ AMS "Availability Detail Report" CSV and store the
+brigade's availability history for upcoming AMS Availability reports.
+
+Database (migration 031)
+- members.employee_number: FENZ employee number, unique when set.
+- ams_imports: one row per uploaded file (brigade, report period,
+  counts, warnings, SHA-256).
+- ams_status_events: one row per status change, unique on
+  (employee_number, started_at, status).
+
+Import (services/ams-parser.js, services/ams-service.js, db/ams.js)
+- Parses the AMS CSV, including the "Brigade / Start Date / End Date"
+  lines above the header.
+- AMS cuts each member's first and last status at the report period.
+  The real start time is taken from ProfileUpdatedDate, and the last
+  status is marked open.
+- Converts NZ local times to UTC using APP_TIMEZONE, so daylight
+  saving is handled.
+- Overlapping uploads are merged without duplicates:
+  - new changes are inserted;
+  - open statuses are closed or extended by a later file;
+  - an end time that differs from the stored one is reported as a
+    conflict and the stored value is kept.
+- Re-uploading the same file is detected by hash and changes nothing.
+- Files for another brigade, and files that are not AMS reports, are
+  refused.
+- People are linked to members by employee number. A missing number
+  is saved automatically when the AMS name matches exactly one
+  member; anyone else is reported as not linked.
+- Status groups: available, unavailable, standby, incident, other.
+  Threshold Worker resets are flagged as system changes.
+
+API (routes/api/ams.js)
+- POST /api/ams/import and DELETE /api/ams/data: superadmin only,
+  blocked in demo mode.
+- GET /api/ams/summary, /imports, /people, /events: admin.
+- Event log category AMS: "AMS Report Imported", "AMS Data Purged".
+- Member category: "Employee Number Linked" (actor System).
+
+UI
+- New System Tools tab "AMS Availability": upload with result
+  summary, stored data and covered periods, import history, people
+  and their member links, status changes with filters, and purge
+  (type PURGE to confirm).
+- Members page: FENZ Employee Number field, employee_number column
+  in CSV import/export, error message when a number is already used.
+
+Members API
+- Validates employee_number and returns 409 when the number is
+  already used by another member.
+
+Docs and tests
+- OpenAPI spec, both Postman collections (smoke: read-only GETs),
+  help.js, README, UAT plan (.md and .csv: T03-14..17, T17-20..36),
+  CLAUDE.md event categories.
+- Jest: parser, DB/import integration, API routes, member
+  employee-number cases.
+- Playwright: smoke test that opens the AMS tab.
+- Test files in tests/fixtures/ams/ use fictional people only.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- chore: read credentials from shared ../keys folder
+
 ## [4.0.2] - 2026/10/08
 
 - feat: implement skill sorting functionality in dashboard and update help documentation

@@ -16,6 +16,7 @@ const quiz = require("./db/quiz");
 const bookings = require("./db/bookings");
 const extractionSnapshots = require("./db/extraction-snapshots");
 const memberSourceAliases = require("./db/member-source-aliases");
+const ams = require("./db/ams");
 
 module.exports = {
   initDB,
@@ -37,4 +38,5 @@ module.exports = {
   ...bookings,
   ...extractionSnapshots,
   ...memberSourceAliases,
+  ...ams,
 };

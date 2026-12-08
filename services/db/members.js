@@ -1,5 +1,11 @@
 const { initDB } = require("./connection");
 
+// FENZ employee number — stored trimmed, blank becomes NULL (the unique index ignores NULLs).
+function cleanEmployeeNumber(value) {
+  const v = value === undefined || value === null ? '' : String(value).trim();
+  return v || null;
+}
+
 async function getMembers() {
   const db = await initDB();
   const members = await db.all("SELECT * FROM members ORDER BY name ASC");
@@ -12,8 +18,8 @@ async function addMember(member) {
     await db.run(
       `INSERT INTO members
          (name, email, mobile, messengerId, enabled, notificationPreference,
-          rank, first_name, last_name, member_osm_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          rank, first_name, last_name, member_osm_id, employee_number)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       member.name, member.email || '', member.mobile || '', member.messengerId || null,
       member.enabled !== false ? 1 : 0,
       member.notificationPreference || 'email',
@@ -21,6 +27,7 @@ async function addMember(member) {
       member.first_name   || null,
       member.last_name    || null,
       member.member_osm_id || null,
+      cleanEmployeeNumber(member.employee_number),
     )
   ).lastID;
 }
@@ -30,13 +37,14 @@ async function bulkAddMembers(members) {
   await db.exec("BEGIN TRANSACTION");
   try {
     const stmt = await db.prepare(
-      "INSERT INTO members (name, email, mobile, messengerId, enabled, notificationPreference) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO members (name, email, mobile, messengerId, enabled, notificationPreference, employee_number) VALUES (?, ?, ?, ?, ?, ?, ?)",
     );
     for (const member of members) {
       await stmt.run(
         member.name, member.email, member.mobile, member.messengerId,
         member.enabled !== false ? 1 : 0,
         member.notificationPreference || "email",
+        cleanEmployeeNumber(member.employee_number),
       );
     }
     await stmt.finalize();
@@ -58,6 +66,7 @@ async function updateMember(id, member) {
   if ('first_name'    in member) { etlCols.push('first_name = ?');    etlVals.push(member.first_name    || null); }
   if ('last_name'     in member) { etlCols.push('last_name = ?');     etlVals.push(member.last_name     || null); }
   if ('member_osm_id' in member) { etlCols.push('member_osm_id = ?'); etlVals.push(member.member_osm_id || null); }
+  if ('employee_number' in member) { etlCols.push('employee_number = ?'); etlVals.push(cleanEmployeeNumber(member.employee_number)); }
   const etlClause = etlCols.length ? ', ' + etlCols.join(', ') : '';
 
   await db.run(
@@ -127,6 +136,17 @@ async function updateMemberEtlFields(id, { rank, firstName, lastName, memberOsmI
   );
 }
 
+async function getMemberByEmployeeNumber(employeeNumber) {
+  const db = await initDB();
+  const value = cleanEmployeeNumber(employeeNumber);
+  return value ? db.get('SELECT * FROM members WHERE employee_number = ?', value) : undefined;
+}
+
+async function setMemberEmployeeNumber(id, employeeNumber) {
+  const db = await initDB();
+  await db.run('UPDATE members SET employee_number = ? WHERE id = ?', cleanEmployeeNumber(employeeNumber), id);
+}
+
 async function updateMemberFirstName(id, firstName) {
   const db = await initDB();
   await db.run('UPDATE members SET first_name = ? WHERE id = ?', firstName || null, id);
@@ -157,4 +177,4 @@ async function bulkAddMembersWithEtl(members) {
   }
 }
 
-module.exports = { getMembers, getMembersPage, getMemberById, addMember, bulkAddMembers, updateMember, deleteMember, bulkDeleteMembers, updateMemberEtlFields, updateMemberFirstName, bulkAddMembersWithEtl };
+module.exports = { getMembers, getMembersPage, getMemberById, addMember, bulkAddMembers, updateMember, deleteMember, bulkDeleteMembers, updateMemberEtlFields, updateMemberFirstName, bulkAddMembersWithEtl, getMemberByEmployeeNumber, setMemberEmployeeNumber, cleanEmployeeNumber };

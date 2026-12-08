@@ -223,6 +223,7 @@ const helpContent = {
                 <li><strong>Import from OSM:</strong> Scans the live dashboard and shows two lists — <strong>New</strong> members not yet in your roster, and <strong>Changed</strong> members whose rank or name data differs. Select any combination and click <strong>Apply Selected</strong> to add or update them.</li>
                 <li><strong>Notification Preferences:</strong> For each member, you can define if they should receive <strong>Email</strong>, <strong>WhatsApp</strong>, or both by default. This controls the pre-selected checkboxes on the main Dashboard.</li>
                 <li><strong>Enabled Status:</strong> Disabled members are hidden from the dashboard and reports, preserving their data history without cluttering the view.</li>
+                <li><strong>FENZ Employee Number:</strong> Links the member to their AMS availability data. Each number can belong to one member only. AMS imports fill it in automatically when the AMS name matches exactly one member; set it yourself for anyone shown as <em>Not linked</em> in System Tools → AMS Availability. It can also be included in CSV import/export as <code>employee_number</code>.</li>
             </ul>
         `
     },
@@ -349,7 +350,7 @@ const helpContent = {
     "system-tools": {
         title: "System Tools",
         body: `
-            <p>System Tools is organised into two tabs. Click a tab header to switch between tool groups.</p>
+            <p>System Tools is organised into three tabs. Click a tab header to switch between tool groups.</p>
 
             <h3>Knowledge Base tab</h3>
             <p>Maintenance tools for the Knowledge Base document library.</p>
@@ -366,6 +367,17 @@ const helpContent = {
                 <li>Enter a question, rubric (reference text), and a candidate answer.</li>
                 <li>Click <strong>Execute Evaluation Test</strong> to see the score, justification, and raw provider response in the terminal log.</li>
                 <li><strong>Rate limit:</strong> AI test evaluations are limited to <strong>10 per minute</strong> per IP to control AI provider costs. If you hit this limit, wait 60 seconds before retrying.</li>
+            </ul>
+
+            <h3>AMS Availability tab</h3>
+            <p>Stores the brigade's availability history from the FENZ AMS app, for the AMS Availability reports.</p>
+            <ul>
+                <li><strong>Import:</strong> download the <em>Availability Detail Report</em> CSV from AMS and import it here. Reports can overlap — status changes already stored are not duplicated, and statuses still current at the end of an older report are closed by the newer one. Importing the exact same file twice changes nothing.</li>
+                <li><strong>Conflicts:</strong> when two reports disagree about when a status ended, the stored value is kept and the import result lists the conflict.</li>
+                <li><strong>Periods covered:</strong> only the periods of the imported reports have data. Import reports back-to-back to avoid gaps.</li>
+                <li><strong>People in AMS:</strong> people are linked to members by FENZ employee number. Imports save the number on a member automatically when the name matches exactly one member; set it in Manage Members for anyone <em>Not linked</em>.</li>
+                <li><strong>Status Changes:</strong> browse the stored statuses by person, status and period. <em>System</em> changes are automatic resets by AMS after an incident.</li>
+                <li><strong>Purge All AMS Data:</strong> deletes every stored status change and the import history (type <code>PURGE</code> to confirm). Members keep their employee numbers. Import and purge are disabled in demo mode.</li>
             </ul>
         `
     },

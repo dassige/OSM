@@ -35,7 +35,8 @@ const spec = {
         { name: 'Live Quiz', description: 'Self-paced quiz sessions, player access codes, and results' },
         { name: 'Bookings', description: 'Booking event templates and published booking events (slot scheduling, e.g. health screenings)' },
         { name: 'Live Bookings (Public)', description: 'Unauthenticated booking-page endpoints — the event GUID (plus a per-member code for personal links) is the access control' },
-        { name: 'Skills Data Source', description: 'Skills Expiring in the Next Six Months PDF reports for the pdf-report extraction plugin — upload, automatic pickup (GCS / local file) and report history' }
+        { name: 'Skills Data Source', description: 'Skills Expiring in the Next Six Months PDF reports for the pdf-report extraction plugin — upload, automatic pickup (GCS / local file) and report history' },
+        { name: 'AMS Availability', description: 'FENZ AMS (Availability Management System) availability data — CSV report import (superadmin), import history, people and stored status changes' }
     ],
     components: {
         securitySchemes: {
@@ -123,7 +124,8 @@ const spec = {
                     mobile: { type: 'string', example: '0211234567', nullable: true },
                     messengerId: { type: 'string', nullable: true },
                     notificationPreference: { type: 'string', enum: ['email', 'whatsapp', 'email,whatsapp', 'both', 'none'] },
-                    enabled: { type: 'integer', enum: [0, 1] }
+                    enabled: { type: 'integer', enum: [0, 1] },
+                    employee_number: { type: 'string', nullable: true, example: '902755', description: 'FENZ employee number (unique) — links the member to AMS availability data' }
                 }
             },
             MemberInput: {
@@ -135,7 +137,51 @@ const spec = {
                     mobile: { type: 'string', example: '0211234567', nullable: true, maxLength: 30 },
                     messengerId: { type: 'string', nullable: true },
                     notificationPreference: { type: 'string', enum: ['email', 'whatsapp', 'email,whatsapp', 'both', 'none'], default: 'email' },
-                    enabled: { type: 'integer', enum: [0, 1] }
+                    enabled: { type: 'integer', enum: [0, 1] },
+                    employee_number: { type: 'string', nullable: true, maxLength: 20, pattern: '^[A-Za-z0-9-]+$', example: '902755', description: 'FENZ employee number — must be unique across members (409 if already used)' }
+                }
+            },
+            AmsImport: {
+                type: 'object',
+                properties: {
+                    id: { type: 'integer', example: 3 },
+                    file_name: { type: 'string', example: 'availabilityDetailReport.csv' },
+                    file_hash: { type: 'string', description: 'SHA-256 of the uploaded file' },
+                    brigade_name: { type: 'string', example: 'Devonport' },
+                    window_start: { type: 'string', format: 'date-time', example: '2026-11-08T11:00:00Z', description: 'Report period start (UTC)' },
+                    window_end: { type: 'string', format: 'date-time', example: '2026-12-09T10:59:00Z', description: 'Report period end (UTC)' },
+                    row_count: { type: 'integer', example: 912 },
+                    member_count: { type: 'integer', example: 19 },
+                    inserted_count: { type: 'integer', example: 640 },
+                    updated_count: { type: 'integer', example: 19 },
+                    unchanged_count: { type: 'integer', example: 253 },
+                    conflict_count: { type: 'integer', example: 0 },
+                    warnings: { type: 'array', items: { type: 'string' } },
+                    imported_by: { type: 'string', example: 'Jane Admin' },
+                    imported_at: { type: 'string', example: '2026-12-09 21:14:05', description: 'UTC (SQLite CURRENT_TIMESTAMP)' }
+                }
+            },
+            AmsStatusEvent: {
+                type: 'object',
+                properties: {
+                    id: { type: 'integer' },
+                    employee_number: { type: 'string', example: '902755' },
+                    first_name: { type: 'string', example: 'Jane' },
+                    last_name: { type: 'string', example: 'Smith' },
+                    status: { type: 'string', example: 'Responding to brigade', description: 'Status exactly as AMS reports it' },
+                    status_group: { type: 'string', enum: ['available', 'unavailable', 'standby', 'incident', 'other'] },
+                    reason: { type: 'string', nullable: true, example: 'On incident' },
+                    updated_by: { type: 'string', nullable: true, example: 'Threshold Worker' },
+                    is_system: { type: 'integer', enum: [0, 1], description: '1 = automatic AMS reset after an incident (Threshold Worker)' },
+                    started_at: { type: 'string', format: 'date-time', description: 'Real start of the status (UTC)' },
+                    ended_at: { type: 'string', format: 'date-time', description: 'End of the status (UTC); the report end when is_open = 1' },
+                    is_open: { type: 'integer', enum: [0, 1], description: '1 = still current at the end of the latest report covering it' },
+                    import_id: { type: 'integer', nullable: true },
+                    member_id: { type: 'integer', nullable: true, description: 'Member with this employee number, if any' },
+                    member_name: { type: 'string', nullable: true },
+                    member_rank: { type: 'string', nullable: true },
+                    member_first_name: { type: 'string', nullable: true },
+                    member_last_name: { type: 'string', nullable: true }
                 }
             },
             Skill: {
@@ -709,7 +755,8 @@ const spec = {
                 },
                 responses: {
                     200: { description: 'New member ID', content: { 'application/json': { schema: { type: 'object', properties: { id: { type: 'integer' } } } } } },
-                    400: { description: 'Validation error', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+                    400: { description: 'Validation error', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+                    409: { description: 'Another member already has this employee number', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                 }
             }
         },
@@ -723,7 +770,8 @@ const spec = {
                     content: { 'application/json': { schema: { $ref: '#/components/schemas/MemberInput' } } }
                 },
                 responses: {
-                    200: { description: 'Updated', content: { 'application/json': { schema: { $ref: '#/components/schemas/Success' } } } }
+                    200: { description: 'Updated', content: { 'application/json': { schema: { $ref: '#/components/schemas/Success' } } } },
+                    409: { description: 'Another member already has this employee number', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                 }
             },
             delete: {
@@ -3563,6 +3611,150 @@ const spec = {
                 responses: {
                     200: { description: 'Outcome of the check', content: { 'application/json': { schema: { $ref: '#/components/schemas/ExtractionSyncResult' } } } },
                     403: { description: 'Forbidden or demo mode' }
+                }
+            }
+        },
+        '/api/ams/import': {
+            post: {
+                tags: ['AMS Availability'],
+                summary: 'Import a FENZ AMS Availability Detail Report CSV (superadmin, disabled in demo mode)',
+                description: 'Status changes are identified by employee number, real start time and status, so overlapping reports never store a change twice. Statuses still open at the end of an earlier report are closed or extended. When two reports disagree about an end time the stored value is kept and the change is counted as a conflict. Re-uploading an identical file returns status "duplicate" and changes nothing. A report for a different brigade than the stored data is refused with 409. People without a linked member are matched by name; an unambiguous match stores the employee number on the member.',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                requestBody: {
+                    required: true,
+                    content: { 'multipart/form-data': { schema: {
+                        type: 'object',
+                        required: ['file'],
+                        properties: { file: { type: 'string', format: 'binary', description: 'The AMS availability report (.csv, max 10 MB)' } }
+                    } } }
+                },
+                responses: {
+                    200: { description: 'Imported, or duplicate of an earlier upload', content: { 'application/json': { schema: {
+                        type: 'object',
+                        properties: {
+                            status: { type: 'string', enum: ['imported', 'duplicate'] },
+                            previousImport: { type: 'object', description: 'Duplicate only', properties: {
+                                id: { type: 'integer' }, fileName: { type: 'string' }, importedAt: { type: 'string' }, importedBy: { type: 'string' } } },
+                            importId: { type: 'integer', example: 3 },
+                            brigade: { type: 'string', example: 'Devonport' },
+                            windowStart: { type: 'string', format: 'date-time' },
+                            windowEnd: { type: 'string', format: 'date-time' },
+                            rowCount: { type: 'integer', example: 912 },
+                            memberCount: { type: 'integer', example: 19 },
+                            inserted: { type: 'integer', example: 640 },
+                            updated: { type: 'integer', example: 19 },
+                            unchanged: { type: 'integer', example: 253 },
+                            conflicts: { type: 'integer', example: 0 },
+                            conflictSamples: { type: 'array', items: { type: 'object', properties: {
+                                employeeNumber: { type: 'string' }, status: { type: 'string' }, startedAt: { type: 'string' },
+                                storedEnd: { type: 'string' }, fileEnd: { type: 'string' } } } },
+                            warnings: { type: 'array', items: { type: 'string' } },
+                            members: { type: 'object', properties: {
+                                alreadyLinked: { type: 'integer' },
+                                newlyLinked: { type: 'array', items: { type: 'object', properties: {
+                                    employeeNumber: { type: 'string' }, name: { type: 'string' }, memberId: { type: 'integer' }, memberName: { type: 'string' } } } },
+                                unlinked: { type: 'array', items: { type: 'object', properties: {
+                                    employeeNumber: { type: 'string' }, name: { type: 'string' }, reason: { type: 'string', enum: ['unmatched', 'ambiguous'] } } } }
+                            } }
+                        }
+                    } } } },
+                    400: { description: 'No file, not a .csv, or not a readable AMS report' },
+                    403: { description: 'Forbidden (superadmin only) or demo mode' },
+                    409: { description: 'The report is for a different brigade than the stored AMS data' },
+                    413: { description: 'File larger than 10 MB' }
+                }
+            }
+        },
+        '/api/ams/summary': {
+            get: {
+                tags: ['AMS Availability'],
+                summary: 'Summary of the stored AMS data, including the periods it covers (admin)',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                responses: {
+                    200: { description: 'Summary', content: { 'application/json': { schema: {
+                        type: 'object',
+                        properties: {
+                            brigade: { type: 'string', nullable: true, example: 'Devonport' },
+                            eventCount: { type: 'integer', example: 912 },
+                            personCount: { type: 'integer', example: 19 },
+                            linkedCount: { type: 'integer', example: 17 },
+                            importCount: { type: 'integer', example: 2 },
+                            lastImportAt: { type: 'string', nullable: true },
+                            firstStart: { type: 'string', format: 'date-time', nullable: true },
+                            lastEnd: { type: 'string', format: 'date-time', nullable: true },
+                            coverage: { type: 'array', description: 'Merged report periods (UTC)', items: { type: 'object', properties: {
+                                start: { type: 'string', format: 'date-time' }, end: { type: 'string', format: 'date-time' } } } }
+                        }
+                    } } } }
+                }
+            }
+        },
+        '/api/ams/imports': {
+            get: {
+                tags: ['AMS Availability'],
+                summary: 'List imported AMS reports, newest first (admin)',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                responses: {
+                    200: { description: 'Import history', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/AmsImport' } } } } }
+                }
+            }
+        },
+        '/api/ams/people': {
+            get: {
+                tags: ['AMS Availability'],
+                summary: 'People in the AMS data and the member each is linked to by employee number (admin)',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                responses: {
+                    200: { description: 'People', content: { 'application/json': { schema: { type: 'array', items: {
+                        type: 'object',
+                        properties: {
+                            employee_number: { type: 'string', example: '902755' },
+                            first_name: { type: 'string' },
+                            last_name: { type: 'string' },
+                            event_count: { type: 'integer' },
+                            first_start: { type: 'string', format: 'date-time' },
+                            last_change: { type: 'string', format: 'date-time' },
+                            member_id: { type: 'integer', nullable: true },
+                            member_name: { type: 'string', nullable: true },
+                            member_rank: { type: 'string', nullable: true },
+                            member_first_name: { type: 'string', nullable: true },
+                            member_last_name: { type: 'string', nullable: true }
+                        }
+                    } } } } }
+                }
+            }
+        },
+        '/api/ams/events': {
+            get: {
+                tags: ['AMS Availability'],
+                summary: 'Stored AMS status changes active in a period, newest first (admin)',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                parameters: [
+                    { name: 'from', in: 'query', schema: { type: 'string', format: 'date' }, description: 'First local day (brigade timezone), inclusive' },
+                    { name: 'to', in: 'query', schema: { type: 'string', format: 'date' }, description: 'Last local day (brigade timezone), inclusive' },
+                    { name: 'employeeNumber', in: 'query', schema: { type: 'string' } },
+                    { name: 'group', in: 'query', schema: { type: 'string', enum: ['available', 'unavailable', 'standby', 'incident', 'other'] } },
+                    { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 5000, default: 1000 } }
+                ],
+                responses: {
+                    200: { description: 'Status changes', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/AmsStatusEvent' } } } } },
+                    400: { description: 'Invalid date, date range or group' }
+                }
+            }
+        },
+        '/api/ams/data': {
+            delete: {
+                tags: ['AMS Availability'],
+                summary: 'Delete all stored AMS status changes and import history (superadmin, disabled in demo mode)',
+                description: 'Members keep their employee numbers.',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                responses: {
+                    200: { description: 'Purged', content: { 'application/json': { schema: { type: 'object', properties: {
+                        success: { type: 'boolean', example: true },
+                        deletedCount: { type: 'integer', example: 912 },
+                        importCount: { type: 'integer', example: 2 }
+                    } } } } },
+                    403: { description: 'Forbidden (superadmin only) or demo mode' }
                 }
             }
         }

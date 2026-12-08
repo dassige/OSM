@@ -88,6 +88,10 @@
 | T03-11 | Bulk delete members | Select two or more members via checkboxes → click `[Bulk Delete]` → confirm. | Selected members are removed. Toast confirms count. Event log records the bulk deletion. |
 | T03-12 | Pagination | If more than 25 members exist, observe the pagination bar at the bottom. | Pagination shows "Showing X–Y of Z". Clicking `[Next]` loads the next page. Rows-per-page selector works correctly. |
 | T03-13 | Change rows per page | Select `50` in the Rows-per-page dropdown. | Table updates to show up to 50 rows. Preference is persisted across page reload. |
+| T03-14 | Set a FENZ employee number | Click `[Edit]` on a member → enter `{900010}` in **FENZ Employee Number** → click `[Save]` → click `[Edit]` again. | The number is saved and shown when the member is reopened. Event log records "Member Updated" with the employee number. |
+| T03-15 | Duplicate employee number refused | Click `[Edit]` on a different member → enter the same employee number used in T03-14 → click `[Save]`. | An error toast says another member already has this employee number. The dialog stays open and nothing is saved. |
+| T03-16 | Invalid employee number refused | Click `[Edit]` on a member → enter `{900 010!}` in **FENZ Employee Number** → click `[Save]`. | The member is not saved: the browser or an error toast says the number may only contain letters, digits and dashes. |
+| T03-17 | Employee number in CSV export/import | Click `[Export]` → open the CSV. Then add a new row with an `employee_number` value to a members CSV and import it. | The export has an `employee_number` column. The imported member has the employee number from the file. |
 
 ---
 
@@ -360,8 +364,8 @@
 
 | ID | Action | Steps | Expected Result |
 |----|--------|-------|----------------|
-| T17-01 | Page load | Navigate to `system-tools.html`. | Page loads. Two tabs are visible: **Knowledge Base** (active by default) and **AI**. The Knowledge Base tab shows the Rotate Document Links and Find Documents with Missing Files cards. |
-| T17-03 | Tab switching | Click the **AI** tab. | The AI Evaluator Test Lab card becomes visible and the AI tab is highlighted as active. Click the **Knowledge Base** tab — the KB tools reappear. |
+| T17-01 | Page load | Navigate to `system-tools.html`. | Page loads. Three tabs are visible: **Knowledge Base** (active by default), **AI** and **AMS Availability**. The Knowledge Base tab shows the Rotate Document Links and Find Documents with Missing Files cards. |
+| T17-03 | Tab switching | Click the **AI** tab. | The AI Evaluator Test Lab card becomes visible and the AI tab is highlighted as active. Click the **AMS Availability** tab — the AMS cards appear. Click the **Knowledge Base** tab — the KB tools reappear. |
 
 ### T17-C — AI Evaluator Sandbox
 
@@ -380,6 +384,28 @@
 |----|--------|-------|----------------|
 | T17-16 | Scan for missing files — all present | The **Knowledge Base** tab is active by default; if not, click it. Click `[Scan for Missing Files]`. | A green success message is displayed: "All N documents have their files intact." No table appears. |
 | T17-17 | Verify scan API response shape | Call `GET /api/knowledgebase/documents/missing-files` with a valid API key (admin or above). | HTTP 200 response with shape `{ "total": <integer>, "missing": [...] }`. The `missing` array contains only documents whose physical file is absent from storage. |
+
+### T17-E — AMS Availability
+
+| ID | Action | Steps | Expected Result |
+|----|--------|-------|----------------|
+| T17-20 | Open the AMS Availability tab | Click the **AMS Availability** tab on an instance with no AMS data. | Cards **Import AMS Availability Report**, **Stored Data** ("No AMS data stored yet"), **Import History**, **People in AMS** and **Status Changes** are shown. `[Purge All AMS Data]` is disabled. |
+| T17-21 | Import an AMS report | Click `[Choose CSV]` → pick the first AMS Availability Detail Report → click `[Import Report]`. | A success toast shows the number of new status changes. The result panel shows the report period, rows read, "N new, 0 updated". **Stored Data** shows the brigade, the period covered and the counts. **Import History** has one row. Event log records "AMS Report Imported". |
+| T17-22 | Employee numbers linked automatically | Before T17-21, make sure members exist whose names match AMS people (e.g. AMS "John Bandy" and member "QFF Bandy, J") with no employee number. Run the import, then open one of them in Manage Members. | The result panel lists them under **Employee numbers saved on members**. The member now shows the FENZ employee number. Event log records "Employee Number Linked" (actor `System`). |
+| T17-23 | People not linked | Include in the data one AMS person with no matching member and one whose surname and initial match two members. Import, then look at **People in AMS**. | Both are listed under **Not linked to a member** in the result (the second with "more than one member matches the name"). **People in AMS** shows a red **Not linked** badge for them and **Stored Data** shows the not-linked count. |
+| T17-24 | Link a person manually | In Manage Members set the FENZ employee number of one not-linked person → back in System Tools → AMS Availability click `[Refresh]`. | The person now shows the member's name in **People in AMS**, and the Status Changes list shows the member name. |
+| T17-25 | Same file imported twice | Import exactly the same CSV file again. | An information toast says the file was already imported and nothing changed. No new row in **Import History**. |
+| T17-26 | Overlapping newer report | Import a second AMS report whose period overlaps the first (e.g. first 9 Nov–9 Dec, second 1 Dec–31 Dec). Then filter **Status Changes** to one person and the overlap days. | The result shows new, updated and "already stored" status changes and no conflicts. No status change appears twice. A status that showed **Still current** at the end of the first report now has an end time. **Periods covered** shows one merged period. |
+| T17-27 | Gap between reports | Optional: import a report that starts some days after the end of the stored data. | **Periods covered** lists two periods with a note that gaps have no data. |
+| T17-28 | Report for another brigade refused | Import a copy of an AMS report whose brigade name was changed. | An error toast says the report is for a different brigade than the stored data. Nothing is stored; **Import History** is unchanged. |
+| T17-29 | Not an AMS file refused | Import a members CSV export. Then try to choose a PDF file. | The members CSV is refused with "This does not look like an AMS availability report". The PDF is not accepted (warning toast asking for the CSV). |
+| T17-30 | Filter status changes | In **Status Changes** note the default period (last two weeks of data). Choose a person, Status = **On incident**, change the dates → `[Apply]`. Then `[Reset]`. | Only matching status changes are listed, with a count above the table. Reset clears the person and status and returns to the last two weeks of data. |
+| T17-31 | Status change details | Look at the status changes of a person who attended an incident. | Incident statuses show a red badge with the AMS status text (e.g. Responding to brigade). The automatic reset after the incident shows **System** under Changed By. Times match the AMS app (NZ local time). The person's current status shows **Still current** and a duration ending with "+". |
+| T17-32 | Tables, sorting and mobile layout | Sort each AMS table by a column and change rows per page, reload the page and reopen the tab. Then view the tab at 375 px width. | Sort and rows per page are kept after reload. At 375 px the tables become cards with the same pagination, the filters collapse into a **Filters** accordion (with active-filter count) and Refresh becomes an icon button. |
+| T17-33 | Purge all AMS data | Click `[Purge All AMS Data]` → type `PURGE` → confirm. | A success toast shows how many status changes and imports were deleted. All AMS cards are empty. Members keep their employee numbers. Event log records "AMS Data Purged". |
+| T17-34 | AMS demo mode guard | On the demo instance open System Tools → AMS Availability. | `[Choose CSV]`, `[Import Report]` and `[Purge All AMS Data]` are disabled with the tooltip "Disabled in demo mode". |
+| T17-35 | AMS access by role | With an admin-role API key call `GET /api/ams/summary`, then `POST /api/ams/import` with a CSV file. Log in as an admin user and open `system-tools.html`. | The GET returns 200 with the summary. The import returns 403. The admin user cannot open System Tools. |
+| T17-36 | AMS data survives backup and restore | Take a **Database only** backup (Backup & Restore), purge the AMS data (T17-33), then restore the backup. | The AMS status changes, import history and people are back as before the purge. |
 
 ---
 
@@ -1028,6 +1054,8 @@ Before starting the UAT run, ensure the following data is in place on the UAT in
 - [ ] Two **Skills Expiring in the Next Six Months** PDF reports — the current one and an older one — plus a text file renamed to `.pdf`, an unrelated PDF and a PDF larger than the upload limit (for T31). Keep the reports out of shared folders: they contain confidential member data.
 - [ ] For T31-15 to T31-17: write access to the report object in the server's Cloud Storage bucket (UAT) or to the local report file. For T31-19: an admin-role API key.
 - [ ] Where the real report must not be used (e.g. shared screens, DEMO-like data), generate fictional reports with `npm run sample:skills-report -- --created YYYY-MM-DD` — they match the demo database's Star Wars members. For T31-35, a copy of a report cut to half its size and a password-protected PDF.
+- [ ] For T17-20 to T17-36: two **AMS Availability Detail Report** CSV exports from the FENZ AMS app with overlapping periods (e.g. 9 Nov–9 Dec and 1 Dec–31 Dec), a copy of one with the brigade name changed, and a members CSV export. Keep real AMS reports out of shared folders: they contain personal data. Where real data must not be used, the fictional reports in `tests/fixtures/ams/` (brigade "Testville") can be imported on an instance with no other AMS data.
+- [ ] For T17-22/T17-23: members whose names match most AMS people (surname + first name or initial) with no employee number set; one AMS person with no member; one AMS surname and initial shared by two members.
 - [ ] For T31-23 to T31-31: members named in the OI dashboard format (e.g. "QFF Skywalker, L") for most people in the report; for one name two members with the same surname and initial, one name with no member at all, and one member with a full first name already set.
 
 ---
@@ -1038,7 +1066,7 @@ After completing the full UAT run, verify the Event Log (`event-log.html`) conta
 
 | Category | Expected entries |
 |----------|-----------------|
-| `Member` | Created, Updated, Deleted, Bulk Deleted, Member Name Matched Automatically (actor `System`), Member Name Matched, Member Name Match Removed |
+| `Member` | Created, Updated, Deleted, Bulk Deleted, Member Name Matched Automatically (actor `System`), Member Name Matched, Member Name Match Removed, Employee Number Linked (actor `System`) |
 | `Skill` | Created, Updated, Deleted |
 | `Forms` | Created, Updated, Deleted, Imported |
 | `Live Forms` | Accepted, Rejected, Archived, Deleted, Purged |
@@ -1052,6 +1080,7 @@ After completing the full UAT run, verify the Event Log (`event-log.html`) conta
 | `Knowledge Base` | Category Created, Category Updated, Category Deleted, Document Uploaded, Document Updated, Document Toggled, Document Deleted |
 | `Quiz` | Quiz Game Created, Quiz Game Updated, Quiz Game Toggled, Quiz Game Deleted, Quiz Session Started, Quiz Session Archived, Quiz Session Unarchived, Quiz Session Deleted, Quiz Submitted & Scored, Quiz Team Session Created, Quiz Team Session Archived, Quiz Team Session Unarchived, Quiz Team Session Deleted, Quiz Team Submitted & Scored |
 | `Bookings` | Booking Template Created, Booking Template Updated, Booking Template Duplicated, Booking Template Deleted, Booking Event Published, Booking Event Lock Toggled, Booking Event Access Toggled, Booking Event Archived, Booking Event Deleted, Booking Created By Admin, Booking Changed By Admin, Booking Cancelled By Admin, Booking Reminders Sent, Booking Created, Booking Changed, Booking Details Updated, Booking Cancelled (member actions — actor `System`) |
+| `AMS` | AMS Report Imported, AMS Data Purged |
 
 All entries must include: a non-empty `actor` name, a timestamp, a meaningful `title`, and a populated `payload` object (never `{}`).
 

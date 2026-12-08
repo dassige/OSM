@@ -1,0 +1,15 @@
+Brigade: Testville
+Start Date: 10/11/2026 12:00 AM
+End Date: 30/11/2026 11:59 PM
+
+BrigadeName,FirstName,LastName,EmployeeNumber,FromDate,ToDate,Status,ReasonOfChange,ProfileUpdatedBy,ProfileUpdatedDate,CalendarUpdatedDate,CalendarUpdatedBy
+Testville,Luke,Skywalker,900001,10/11/2026 00:00:00,10/11/2026 03:11:00,Available,Status override,Luke Skywalker,03/11/2026 08:00:00," ",
+Testville,Luke,Skywalker,900001,10/11/2026 03:11:00,10/11/2026 03:15:00,Responding to brigade,On incident,Luke Skywalker,10/11/2026 03:11:00," ",
+Testville,Luke,Skywalker,900001,10/11/2026 03:15:00,10/11/2026 03:30:00,Arrived at brigade,On incident,Luke Skywalker,10/11/2026 03:15:00," ",
+Testville,Luke,Skywalker,900001,10/11/2026 03:30:00,12/11/2026 09:00:00,Available,Status override,Threshold Worker,10/11/2026 03:30:00," ",
+Testville,Luke,Skywalker,900001,12/11/2026 09:00:00,20/11/2026 07:00:00,Unavailable,Status override,Luke Skywalker,12/11/2026 09:00:00," ",
+Testville,Luke,Skywalker,900001,20/11/2026 07:00:00,30/11/2026 23:59:00,Available,Status override,Luke Skywalker,20/11/2026 07:00:00," ",
+Testville,Leia,Organa,900002,10/11/2026 00:00:00,18/11/2026 18:00:00,Available,Status override,Leia Organa,05/11/2026 10:11:29," ",
+Testville,Leia,Organa,900002,18/11/2026 18:00:00,30/11/2026 23:59:00,Unavailable,Status override,Leia Organa,18/11/2026 18:00:00," ",
+Testville,Han,Solo,900003,10/11/2026 00:00:00,30/11/2026 23:59:00,Unavailable,Status override,Han Solo,13/10/2025 22:49:27," ",
+Testville,Rey,Palpatine,900004,10/11/2026 00:00:00,30/11/2026 23:59:00,Available,Status override,Rey Palpatine,01/10/2026 12:00:00," ",

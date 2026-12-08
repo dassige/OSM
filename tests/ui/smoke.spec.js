@@ -66,6 +66,17 @@ test.describe('Smoke — authenticated pages', () => {
       expect(errors, `JS errors on ${name}:\n${errors.join('\n')}`).toEqual([]);
     });
   }
+
+  // The AMS tab initialises lazily on first open, so the page-load check above does not run its code.
+  test('System Tools — AMS Availability tab opens without JS errors', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    await loadPage(page, '/system-tools.html');
+    await page.click('.st-tab-btn[data-tab="ams"]');
+    await expect(page.locator('#st-tab-ams')).toBeVisible();
+    await expect(page.locator('#amsSummary')).not.toContainText('Loading', { timeout: 5000 });
+    await expect(page.locator('#amsImportBtn')).toBeDisabled();
+    expect(errors, `JS errors on the AMS tab:\n${errors.join('\n')}`).toEqual([]);
+  });
 });
 
 test.describe('Smoke — public pages', () => {

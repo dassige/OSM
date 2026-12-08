@@ -516,6 +516,18 @@ Slot booking for scheduled appointments — for example the annual personal heal
       * **Archive** closes the event for good (the link never works again); an archived event can then be **Deleted**.
 5.  **Invitation wording** is edited in **Communication → Templates → Booking Invitations** (separate email and WhatsApp bodies for general and personal links, with `{{name}}`, `{{eventName}}`, `{{dates}}`, `{{location}}`, `{{link}}` and `{{appname}}` placeholders). Blank fields fall back to the built-in wording.
 
+### 9\. AMS Availability Data
+
+OpReady keeps the brigade's availability history from the FENZ **AMS** (Availability Management System) app, where members set themselves available, unavailable or on standby and respond to incidents. Reports on this data are added under **Reports → AMS Availability**.
+
+1.  **Download** the *Availability Detail Report* CSV for your brigade from the AMS web app (any period).
+2.  **Import** it in **System Tools → AMS Availability** (superadmin). The file is checked first; a file for another brigade, or anything that is not an AMS report, is refused. Importing the exact same file again changes nothing.
+3.  **Overlapping reports are safe.** Each status change is identified by employee number, real start time and status, so a change already stored is never added twice. AMS cuts each member's first and last status at the report period: OpReady uses the real start time (`ProfileUpdatedDate`) and marks the last status as *still current*, so a newer report closes or extends it. If two reports disagree about when a status ended, the stored value is kept and the import reports a conflict.
+4.  **Periods covered** — only the periods of imported reports have data. Import reports back-to-back (overlaps are fine) to avoid gaps.
+5.  **Members are linked by FENZ employee number** (`members.employee_number`, editable in Manage Members and in the members CSV as `employee_number`). An import saves the number on a member automatically when the AMS name matches exactly one member without a number; anyone else is listed as *Not linked*. AMS data for unlinked people is still stored.
+6.  **Times** are stored in UTC and converted with `APP_TIMEZONE`. Statuses are grouped as *available*, *unavailable*, *standby* and *on incident* (Responding/Arrived at brigade or incident); automatic resets after an incident (*Threshold Worker*) are flagged as system changes.
+7.  **Purge All AMS Data** deletes every status change and the import history (members keep their employee numbers). Import and purge are disabled in demo mode. AMS data is included in backups.
+
 ## Example Data and Configuration
 
 To facilitate a rapid setup and standardized testing, the application now includes a collection of pre-configured JSON examples located in the `./examples` directory. These files can be imported via the web interface to populate the system with actual FENZ Operational Instructions (OIs) and professionally formatted notification templates.
@@ -684,6 +696,8 @@ API keys **cannot** access HTML pages — those remain session-only. Endpoints r
 | `GET` | `/api/extraction/status` | Skills data source status: current PDF report, staleness, last automatic check |
 | `POST` | `/api/extraction/upload` | Upload a Skills Expiring in the Next Six Months PDF report (multipart `file`) |
 | `GET` | `/api/extraction/name-matches` | How each member name in the current PDF report is matched to a member |
+| `POST` | `/api/ams/import` | Import a FENZ AMS Availability Detail Report CSV (multipart `file`, superadmin) |
+| `GET` | `/api/ams/events` | Stored AMS status changes (`from`, `to`, `employeeNumber`, `group`) |
 | `GET` | `/api/health` | Health check (no key required) |
 | `GET` | `/api/ready` | Readiness probe — DB + WhatsApp state (no key required) |
 
@@ -1227,7 +1241,8 @@ The WhatsApp service includes built-in fault tolerance:
 │   ├── ...
 │   ├── 027-bookings.sql        # Booking Events tables
 │   ├── 029-extraction-snapshots.sql  # Skills report snapshots (pdf-report plugin)
-│   └── 030-member-source-aliases.sql # Report name → member matches (pdf-report plugin)
+│   ├── 030-member-source-aliases.sql # Report name → member matches (pdf-report plugin)
+│   └── 031-ams-availability.sql # members.employee_number + AMS imports / status changes
 ├── middleware/
 │   ├── auth.js                 # globalAuthGuard, hasRole(), ROLES, X-API-Key check
 │   └── rate-limiter.js         # apiLimiter, loginLimiter, publicSubmitLimiter, publicBookingLimiter
@@ -1236,6 +1251,7 @@ The WhatsApp service includes built-in fault tolerance:
 │   ├── views.js                # HTML page serving
 │   └── api/
 │       ├── api-keys.js         # API key CRUD
+│       ├── ams.js              # AMS availability — CSV import (superadmin), summary, imports, people, status changes
 │       ├── bookings.js         # Booking templates + live events (admin)
 │       ├── docs.js             # Swagger UI + OpenAPI spec (/api/docs)
 │       ├── extraction.js       # Skills data source — PDF report upload, pickup, history
@@ -1257,6 +1273,7 @@ The WhatsApp service includes built-in fault tolerance:
 │   ├── db/
 │   │   ├── connection.js       # initDB(); delegates migrations to migration-runner.js
 │   │   ├── api-keys.js         # API key CRUD + hashing
+│   │   ├── ams.js              # AMS imports + status changes (merge rules, coverage, purge)
 │   │   ├── backup.js           # generateSqlDump(), restoreFromSqlDump()
 │   │   ├── bookings.js         # Booking templates, events, slots, invites, bookings
 │   │   ├── events.js           # Event log CRUD
@@ -1277,6 +1294,8 @@ The WhatsApp service includes built-in fault tolerance:
 │   │   ├── rest-api.plugin.js      # Stub — future REST API data source
 │   │   └── name-parser.js          # Parses OI "RANK Last, I" and full "First Last" names
 │   ├── ai-service.js           # AI text-answer grading (Gemini, local Ollama, or TypeSafe Jev)
+│   ├── ams-parser.js           # FENZ AMS availability CSV parser (pure)
+│   ├── ams-service.js          # AMS report import: duplicate check, merge, employee-number linking
 │   ├── booking-notifier.js     # Booking invitations/reminders (email + WhatsApp)
 │   ├── booking-service.js      # Booking validation, slot generation, local-time helpers
 │   ├── env-validator.js        # Startup environment / config validation
@@ -1317,7 +1336,7 @@ The WhatsApp service includes built-in fault tolerance:
 │   ├── reports.html            # Compliance reports
 │   ├── statistics.html         # Compliance statistics & charts
 │   ├── event-log.html          # Audit log
-│   ├── system-tools.html       # Tabbed: Knowledge Base tab (link rotation, missing-file scan); AI tab (AI Evaluator Test Lab)
+│   ├── system-tools.html       # Tabbed: Knowledge Base tab (link rotation, missing-file scan); AI tab (AI Evaluator Test Lab); AMS Availability tab (js/system-tools-ams.js)
 │   ├── backup-restore.html     # Backup & Restore (dedicated page, superadmin only)
 │   ├── users.html              # Admin user management
 │   ├── profile.html            # Current-user profile

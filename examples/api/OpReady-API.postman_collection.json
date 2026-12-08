@@ -278,7 +278,7 @@
                                                               },
                                                       "body":  {
                                                                    "mode":  "raw",
-                                                                   "raw":  "{\n  \"name\": \"Jane Smith\",\n  \"email\": \"jane@station.nz\",\n  \"mobile\": \"0211234567\",\n  \"station\": \"Station 44\",\n  \"active\": 1\n}"
+                                                                   "raw":  "{\n  \"name\": \"Jane Smith\",\n  \"email\": \"jane@station.nz\",\n  \"mobile\": \"0211234567\",\n  \"notificationPreference\": \"email\",\n  \"enabled\": 1,\n  \"employee_number\": \"902755\"\n}"
                                                                }
                                                   }
                                   },
@@ -311,7 +311,7 @@
                                                               },
                                                       "body":  {
                                                                    "mode":  "raw",
-                                                                   "raw":  "{\n  \"name\": \"Jane Smith\",\n  \"email\": \"jane@station.nz\",\n  \"mobile\": \"0211234567\",\n  \"station\": \"Station 44\",\n  \"active\": 1\n}"
+                                                                   "raw":  "{\n  \"name\": \"Jane Smith\",\n  \"email\": \"jane@station.nz\",\n  \"mobile\": \"0211234567\",\n  \"notificationPreference\": \"email\",\n  \"enabled\": 1,\n  \"employee_number\": \"902755\"\n}"
                                                                }
                                                   }
                                   },
@@ -5139,6 +5139,160 @@
                          ]
                        },
                        "description": "Remove a name match; automatic matching applies to the name again. Disabled in demo mode."
+                     }
+                   }
+                 ]
+               },
+               {
+                 "name": "AMS Availability",
+                 "description": "FENZ AMS (Availability Management System) availability data. Importing and purging are superadmin-only and disabled in demo mode; reads need admin.",
+                 "item": [
+                   {
+                     "name": "Import AMS Report",
+                     "request": {
+                       "method": "POST",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/import",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "import"
+                         ]
+                       },
+                       "description": "Upload the AMS Availability Detail Report CSV. 200 status \"imported\" with new/updated/unchanged/conflict counts and member linking results, or status \"duplicate\" when the identical file was imported before; 400 not a readable AMS report or not a .csv; 409 report for a different brigade; 413 larger than 10 MB. Overlapping reports never store a status change twice.",
+                       "body": {
+                         "mode": "formdata",
+                         "formdata": [
+                           {
+                             "key": "file",
+                             "type": "file",
+                             "src": "/path/to/availabilityDetailReport.csv",
+                             "description": "The AMS availability report (.csv, max 10 MB)"
+                           }
+                         ]
+                       }
+                     }
+                   },
+                   {
+                     "name": "Get AMS Summary",
+                     "request": {
+                       "method": "GET",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/summary",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "summary"
+                         ]
+                       },
+                       "description": "Counts, brigade and the merged periods the stored data covers."
+                     }
+                   },
+                   {
+                     "name": "List AMS Imports",
+                     "request": {
+                       "method": "GET",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/imports",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "imports"
+                         ]
+                       },
+                       "description": "Imported reports, newest first, with counts and warnings."
+                     }
+                   },
+                   {
+                     "name": "List AMS People",
+                     "request": {
+                       "method": "GET",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/people",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "people"
+                         ]
+                       },
+                       "description": "People in the AMS data with the member linked by employee number (member_id null = not linked)."
+                     }
+                   },
+                   {
+                     "name": "List AMS Status Changes",
+                     "request": {
+                       "method": "GET",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/events?from=2026-11-09&to=2026-12-09&employeeNumber=&group=incident&limit=1000",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "events"
+                         ],
+                         "query": [
+                           {
+                             "key": "from",
+                             "value": "2026-11-09",
+                             "description": "First local day, inclusive (YYYY-MM-DD)"
+                           },
+                           {
+                             "key": "to",
+                             "value": "2026-12-09",
+                             "description": "Last local day, inclusive (YYYY-MM-DD)"
+                           },
+                           {
+                             "key": "employeeNumber",
+                             "value": "",
+                             "description": "Optional — one person",
+                             "disabled": true
+                           },
+                           {
+                             "key": "group",
+                             "value": "incident",
+                             "description": "available | unavailable | standby | incident | other",
+                             "disabled": true
+                           },
+                           {
+                             "key": "limit",
+                             "value": "1000",
+                             "description": "1–5000, default 1000"
+                           }
+                         ]
+                       },
+                       "description": "Status changes active in the period, newest first."
+                     }
+                   },
+                   {
+                     "name": "Purge AMS Data",
+                     "request": {
+                       "method": "DELETE",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/data",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "data"
+                         ]
+                       },
+                       "description": "Deletes every stored AMS status change and the import history. Members keep their employee numbers. Superadmin only; disabled in demo mode."
                      }
                    }
                  ]

@@ -249,6 +249,11 @@
                     </label>
                     <input type="text" id="member_osm_id" placeholder="Populated automatically from OSM" title="Unique OSM identifier used to match this member to extraction data">
                 </div>
+                <div class="form-group">
+                    <label for="employee_number">FENZ Employee Number <span style="font-size:0.8em; color:var(--text-muted);">(links AMS availability data)</span></label>
+                    <input type="text" id="employee_number" maxlength="20" pattern="[A-Za-z0-9\-]*" placeholder="e.g. 902755 — filled in automatically by AMS imports when the name matches"
+                        title="FENZ employee number — must be unique; used to match this member in AMS availability reports">
+                </div>
 
                 <!-- ETL-derived fields -->
                 <div style="font-size:0.78em; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; margin:12px 0 6px;">Parsed Fields</div>
@@ -334,15 +339,20 @@
                         <td style="padding:7px 10px; border-bottom:1px solid var(--border-color); color:var(--text-muted);"><code>true</code> or <code>false</code> — default: <code>true</code></td>
                     </tr>
                     <tr>
-                        <td style="padding:7px 10px;"><code>notificationPreference</code></td>
+                        <td style="padding:7px 10px; border-bottom:1px solid var(--border-color);"><code>notificationPreference</code></td>
+                        <td style="padding:7px 10px; border-bottom:1px solid var(--border-color); color:var(--text-muted); font-size:0.85em;">Optional</td>
+                        <td style="padding:7px 10px; border-bottom:1px solid var(--border-color); color:var(--text-muted);"><code>email</code>, <code>whatsapp</code>, or <code>both</code> — default: <code>email</code></td>
+                    </tr>
+                    <tr>
+                        <td style="padding:7px 10px;"><code>employee_number</code></td>
                         <td style="padding:7px 10px; color:var(--text-muted); font-size:0.85em;">Optional</td>
-                        <td style="padding:7px 10px; color:var(--text-muted);"><code>email</code>, <code>whatsapp</code>, or <code>both</code> — default: <code>email</code></td>
+                        <td style="padding:7px 10px; color:var(--text-muted);">FENZ employee number (unique) — links the member to AMS availability data</td>
                     </tr>
                 </tbody>
             </table>
             <p style="font-size:0.82em; font-weight:600; color:var(--text-muted); margin-bottom:5px;">Example</p>
-            <div class="code-block" style="font-size:0.82em; white-space:pre-wrap; word-break:break-all;">name,email,mobile,messengerId,enabled,notificationPreference
-"Doe, John",john@example.com,0211234567,fb_123,true,email</div>
+            <div class="code-block" style="font-size:0.82em; white-space:pre-wrap; word-break:break-all;">name,email,mobile,messengerId,enabled,notificationPreference,employee_number
+"Doe, John",john@example.com,0211234567,fb_123,true,email,902755</div>
             <button onclick="closeModal('helpModal')" class="btn-secondary w-100" style="margin-top:16px;">Close</button>
         </div>
     </div>
@@ -755,6 +765,7 @@
             document.getElementById('memberId').value       = m.id;
             document.getElementById('name').value           = m.name || '';
             document.getElementById('member_osm_id').value  = m.member_osm_id || '';
+            document.getElementById('employee_number').value = m.employee_number || '';
             document.getElementById('rank').value           = m.rank      || '';
             document.getElementById('last_name').value      = m.last_name  || '';
             document.getElementById('first_name').value     = m.first_name || '';
@@ -845,6 +856,7 @@
             const data = {
                 name:                   document.getElementById('name').value,
                 member_osm_id:          document.getElementById('member_osm_id').value || null,
+                employee_number:        document.getElementById('employee_number').value.trim() || null,
                 rank:                   document.getElementById('rank').value      || null,
                 last_name:              document.getElementById('last_name').value  || null,
                 first_name:             document.getElementById('first_name').value || null,
@@ -855,7 +867,12 @@
             };
             const method = id ? 'PUT' : 'POST';
             const url = id ? `/api/members/${id}` : '/api/members';
-            await fetch(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+            const res = await fetch(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                showToast(body.details ? body.details.join('; ') : (body.error || 'Save failed.'), 'error');
+                return;
+            }
             closeModal('memberModal');
             reloadMembers();
         });
@@ -909,20 +926,26 @@
                 }
             }
             if (members.length > 0 && await confirmAction('Import Members', `Import ${members.length} members?`)) {
-                await fetch('/api/members/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(members) });
+                const res = await fetch('/api/members/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(members) });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    showToast(body.error || 'Import failed.', 'error');
+                    return;
+                }
                 reloadMembers();
             }
         }
 
         async function exportToCSV() {
             if (!currentMembers || currentMembers.length === 0) { showToast("No members to export.", "error"); return; }
-            const headers = ['name', 'email', 'mobile', 'enabled'];
+            const headers = ['name', 'email', 'mobile', 'enabled', 'employee_number'];
             const rows = currentMembers.map(member => {
                 const rowData = {
                     name: member.name,
                     email: member.email,
                     mobile: member.mobile,
-                    enabled: member.enabled ? 'true' : 'false'
+                    enabled: member.enabled ? 'true' : 'false',
+                    employee_number: member.employee_number || ''
                 };
                 return headers.map(header => {
                     let val = String(rowData[header] || '');

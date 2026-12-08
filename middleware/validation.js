@@ -70,6 +70,9 @@ const memberSchema = Joi.object({
     first_name:    Joi.string().allow('', null).max(100).optional(),
     last_name:     Joi.string().allow('', null).max(100).optional(),
     member_osm_id: Joi.string().allow('', null).max(255).optional(),
+    // FENZ employee number — links the member to AMS availability data
+    employee_number: Joi.string().allow('', null).trim().max(20).pattern(/^[A-Za-z0-9-]+$/)
+        .messages({ 'string.pattern.base': 'Employee number may only contain letters, digits and dashes' }).optional(),
 });
 
 const validateMember = (req, res, next) => {

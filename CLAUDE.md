@@ -56,6 +56,7 @@ routes/
     reports.js  statistics.js  users.js  profile.js
     system.js   api-keys.js
     bookings.js  live-bookings.js — Booking Events (admin API / public booking-page API)
+    ams.js                       — AMS availability: CSV import (superadmin), summary, imports, people, status changes
     docs.js                      — Swagger UI + OpenAPI spec
 services/
   db.js                          — Barrel export of all DB modules
@@ -65,7 +66,10 @@ services/
     events.js  training.js  backup.js  surveys.js
     api-keys.js                  — API key CRUD + hashing
     bookings.js                  — Booking templates, events, slots, invites, entries
+    ams.js                       — AMS imports + status changes (merge rules, coverage)
   ai-service.js                  — AI text-answer grading (Gemini, local Ollama, or TypeSafe Jev)
+  ams-parser.js                  — FENZ AMS availability CSV parser (pure)
+  ams-service.js                 — AMS report import: duplicate check, merge, employee-number linking
   booking-service.js             — Booking validation, slot generation, local-time helpers (pure)
   booking-notifier.js            — Booking invitations/reminders (email + WhatsApp, demo-simulated)
   env-validator.js               — Startup environment / config validation
@@ -342,6 +346,7 @@ Use these consistently:
 | `Surveys` | Survey publish, template create/update/delete, instance archive/delete |
 | `Training` | Session created/deleted |
 | `Bookings` | Booking template create/update/delete/duplicate; event publish, lock/enable toggle, archive, delete; admin book/cancel; reminders; public member bookings |
+| `AMS` | AMS availability report import, AMS data purge |
 
 ### Example — delete with pre-fetch
 ```js
