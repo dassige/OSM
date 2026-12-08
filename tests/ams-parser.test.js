@@ -46,8 +46,13 @@ describe('statusGroup', () => {
     it.each([
         ['Available', 'available'], ['Unavailable', 'unavailable'], ['Standby', 'standby'],
         ['Responding to brigade', 'incident'], ['Arrived at brigade', 'incident'],
-        ['Responding to incident', 'incident'], ['Arrived at incident', 'incident'], ['Lunch', 'other'],
+        ['Responding to incident', 'incident'], ['Arrived at incident', 'incident'],
+        ['Active on appliance', 'incident'], ['Lunch', 'other'],
     ])('%s → %s', (status, group) => expect(statusGroup(status)).toBe(group));
+
+    it('uses the "On incident" reason for unknown statuses', () => {
+        expect(statusGroup('Something new', 'On incident')).toBe('incident');
+    });
 });
 
 describe('parseCsvText', () => {
@@ -89,6 +94,20 @@ describe('parseAmsCsv — fixture period 1', () => {
     it('keeps zero-length status changes', () => {
         const standby = eventsOf('900002').find((e) => e.status === 'Standby');
         expect(standby.startedAt).toBe(standby.endedAt);
+    });
+});
+
+describe('parseAmsCsv — start times', () => {
+    it('uses FromDate for every row but the clipped first one (ProfileUpdatedDate can be an earlier edit time)', () => {
+        const csv = ['Brigade: A', 'Start Date: 01/11/2026 12:00 AM', 'End Date: 10/11/2026 11:59 PM', '', HEADER,
+            'A,Jo,Bloggs,1,01/11/2026 00:00:00,03/11/2026 18:00:00,Available,Status override,Jo Bloggs,28/10/2026 09:00:00," ",',
+            'A,Jo,Bloggs,1,03/11/2026 18:00:00,05/11/2026 07:00:00,Unavailable,Status override,Jo Bloggs,02/11/2026 20:15:00," ",',
+            'A,Jo,Bloggs,1,05/11/2026 07:00:00,10/11/2026 23:59:00,Available,Status override,Jo Bloggs,02/11/2026 20:15:00," ",'].join('\n');
+        const r = parseAmsCsv(csv, { timeZone: TZ });
+        expect(r.events.map((e) => e.startedAt)).toEqual(['2026-10-27T20:00:00Z', '2026-11-03T05:00:00Z', '2026-11-04T18:00:00Z']);
+        expect(r.events.map((e) => e.startClipped)).toEqual([true, false, false]);
+        expect(r.events[0].clippedFrom).toBe('2026-10-31T11:00:00Z');
+        expect(r.warnings).toEqual([]);
     });
 });
 

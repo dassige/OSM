@@ -26,7 +26,18 @@ jest.mock('../services/logger', () => ({
 
 jest.mock('puppeteer-core', () => ({}));
 
+jest.mock('../services/ams-report-service', () => {
+    class AmsReportParamError extends Error {}
+    return {
+        getAmsAvailabilityReport: jest.fn(),
+        getAmsCrewCoverReport:    jest.fn(),
+        getAmsTurnoutReport:      jest.fn(),
+        AmsReportParamError,
+    };
+});
+
 const reportService = require('../services/report-service');
+const amsReportService = require('../services/ams-report-service');
 const reportRoutes  = require('../routes/api/reports');
 
 const app = createTestApp([{ path: '/api/reports', router: reportRoutes }]);
@@ -182,6 +193,36 @@ describe('Reports API Endpoints', () => {
             await request(app).get('/api/reports/data/quiz-performance');
 
             expect(reportService.getQuizPerformance).toHaveBeenCalledWith(undefined);
+        });
+    });
+
+    describe('GET /api/reports/data/ams-*', () => {
+        const q = 'from=2026-01-01&to=2026-03-31&groupBy=week&sort=available&minCrew=5';
+        it.each([
+            ['ams-availability', 'getAmsAvailabilityReport'],
+            ['ams-crew-cover', 'getAmsCrewCoverReport'],
+            ['ams-turnouts', 'getAmsTurnoutReport'],
+        ])('%s passes the query parameters to the service', async (type, fn) => {
+            amsReportService[fn].mockResolvedValue({ items: [], meta: { from: '2026-01-01' } });
+            const res = await request(app).get(`/api/reports/data/${type}?${q}`);
+            expect(res.status).toBe(200);
+            expect(res.body).toEqual({ items: [], meta: { from: '2026-01-01' } });
+            expect(amsReportService[fn]).toHaveBeenCalledWith(expect.objectContaining({
+                from: '2026-01-01', to: '2026-03-31', groupBy: 'week', sort: 'available', minCrew: '5',
+            }));
+        });
+
+        it('returns 400 for invalid parameters', async () => {
+            amsReportService.getAmsAvailabilityReport.mockRejectedValue(new amsReportService.AmsReportParamError('from must be a date'));
+            const res = await request(app).get('/api/reports/data/ams-availability?from=bad');
+            expect(res.status).toBe(400);
+            expect(res.body).toEqual({ error: 'from must be a date' });
+        });
+
+        it('returns 500 when the service fails', async () => {
+            amsReportService.getAmsTurnoutReport.mockRejectedValue(new Error('db locked'));
+            const res = await request(app).get(`/api/reports/data/ams-turnouts?${q}`);
+            expect(res.status).toBe(500);
         });
     });
 

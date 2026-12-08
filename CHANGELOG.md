@@ -2,6 +2,78 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.1] - 2026/12/09
+
+- feat: AMS availability reports (duty time only) + import start-time fix
+
+Add three AMS Availability reports to the Reports page. They count
+brigade duty time only: weekdays 17:30-06:30, weekends and public
+holidays. Fix how the AMS import works out start times.
+
+Import fix (services/ams-parser.js, services/db/ams.js)
+- ProfileUpdatedDate is an edit time, not the status start. Only a
+  member's first row (cut at the report start) now uses it; every
+  other row starts at FromDate. Using it for every row caused
+  overlapping statuses and rows skipped as duplicates.
+- A cut first row is matched to the stored status that covers the
+  report start, so overlapping uploads still don't duplicate.
+- "Active on appliance" (and any status with reason "On incident")
+  now counts as an incident status.
+- Data imported before this fix should be purged and re-imported.
+
+Duty time and public holidays
+- services/ams-duty.js: per-day duty schedule in the brigade timezone
+  (handles daylight saving). Weekday duty is 00:00-06:30 and
+  17:30-24:00; weekends and holidays are on duty all day.
+- services/nz-holidays.js: NZ public holidays under the Holidays Act,
+  moved to the next weekday when they fall on a weekend. Matariki
+  uses the confirmed dates up to 2035. Optional regional anniversary
+  day.
+- GET/PUT /api/ams/settings: holiday region (PUT is superadmin only,
+  blocked in demo mode; event "AMS Settings Updated").
+- GET /api/ams/holidays: observed holidays for a year.
+
+Reports (services/ams-report-service.js, /api/reports/data/ams-*)
+- ams-availability: % of duty time available per member, by month or
+  week, ordered by name or most available, with hours per status.
+  Incident time counts as available; Standby is separate.
+- ams-crew-cover: members available at the same time - average crew,
+  share of duty time at or above a minimum crew, distribution, a day
+  x hour heatmap, and the longest stretches below the minimum.
+- ams-turnouts: callouts during duty time worked out from incident
+  statuses (less than 10 min apart = one callout), turnouts, share of
+  callouts and time from responding to arriving per member.
+- Common rules for all three:
+  - Only time inside imported report periods counts as data; the
+    rest is shown as no data.
+  - Statuses shorter than 60 s are ignored.
+  - Every report takes a from/to date range (at most 3 years).
+- Front end: public/reports/ams-common.js plus three registry modules.
+  Each report states the duty rule in its description and header.
+  Charts are inline SVG so they survive the PDF export; the palette
+  was checked for colour-blind safety.
+- reports-controller.js: parameters can now be dropdowns or date
+  pickers, defaults can be functions, and server error messages are
+  shown.
+
+System Tools -> AMS Availability
+- "Data loaded up to" date with a hint to start the next AMS download
+  from there; latest status change in Stored Data.
+- New "Duty Time & Public Holidays" card: duty rule, regional
+  anniversary day setting, holiday list per year.
+
+Docs and tests
+- OpenAPI spec, both Postman collections (smoke: read-only GETs),
+  help.js, README, CLAUDE.md (AMS category, report parameter types,
+  inline-SVG charts), UAT plan (.md and .csv: T11-18..25,
+  T17-37..40).
+- Jest: holidays and duty schedule, report calculations on a
+  hand-checked two-day dataset, route tests for reports, settings and
+  holidays, regression tests for the start-time fix.
+- Playwright: smoke test that runs the three AMS reports.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.0] - 2026/12/09
 
 - feat: AMS availability import (phase 1) and member employee numbers

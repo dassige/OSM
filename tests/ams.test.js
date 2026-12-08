@@ -11,6 +11,8 @@ jest.mock('../services/db', () => ({
     getAmsPeople: jest.fn(),
     getAmsEvents: jest.fn(),
     purgeAmsData: jest.fn(),
+    getPreferences: jest.fn().mockResolvedValue({}),
+    savePreference: jest.fn().mockResolvedValue(),
     logEvent: jest.fn().mockResolvedValue(),
 }));
 jest.mock('../middleware/auth', () => ({
@@ -122,6 +124,50 @@ describe('GET endpoints', () => {
         expect((await request(app).get('/api/ams/events?from=2026-11-10&to=2026-11-01')).status).toBe(400);
         expect((await request(app).get('/api/ams/events?group=lunch')).status).toBe(400);
         expect(db.getAmsEvents).not.toHaveBeenCalled();
+    });
+});
+
+describe('AMS settings and holidays', () => {
+    it('GET /settings returns the region (default none), the options and the duty rule', async () => {
+        db.getPreferences.mockResolvedValue({});
+        const res = await request(app).get('/api/ams/settings');
+        expect(res.status).toBe(200);
+        expect(res.body.holidayRegion).toBe('none');
+        expect(res.body.regions.map((r) => r.value)).toContain('auckland');
+        expect(res.body.dutyRule).toMatch(/17:30 to 06:30/);
+    });
+
+    it('PUT /settings saves a valid region and logs the change', async () => {
+        db.getPreferences.mockResolvedValue({ amsHolidayRegion: 'wellington' });
+        const res = await request(app).put('/api/ams/settings').send({ holidayRegion: 'auckland' });
+        expect(res.status).toBe(200);
+        expect(db.savePreference).toHaveBeenCalledWith('amsHolidayRegion', 'auckland');
+        expect(db.logEvent).toHaveBeenCalledWith('Test Admin', 'AMS', 'AMS Settings Updated',
+            { holidayRegion: 'auckland', previousHolidayRegion: 'wellington' });
+    });
+
+    it('PUT /settings rejects an unknown region', async () => {
+        const res = await request(app).put('/api/ams/settings').send({ holidayRegion: 'atlantis' });
+        expect(res.status).toBe(400);
+        expect(db.savePreference).not.toHaveBeenCalled();
+    });
+
+    it('PUT /settings is blocked in demo mode', async () => {
+        config.appMode = 'demo';
+        const res = await request(app).put('/api/ams/settings').send({ holidayRegion: 'auckland' });
+        expect(res.status).toBe(403);
+    });
+
+    it('GET /holidays lists the holidays of a year with the saved region', async () => {
+        db.getPreferences.mockResolvedValue({ amsHolidayRegion: 'auckland' });
+        const res = await request(app).get('/api/ams/holidays?year=2026');
+        expect(res.status).toBe(200);
+        expect(res.body).toContainEqual({ date: '2026-01-26', name: 'Auckland Anniversary Day' });
+        expect(res.body).toContainEqual({ date: '2026-07-10', name: 'Matariki' });
+    });
+
+    it('GET /holidays rejects an invalid year', async () => {
+        expect((await request(app).get('/api/ams/holidays?year=1066')).status).toBe(400);
     });
 });
 

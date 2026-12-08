@@ -7,6 +7,7 @@ const createDOMPurify = require("dompurify");
 const logger = require("../../services/logger");
 
 const reportService = require("../../services/report-service");
+const amsReportService = require("../../services/ams-report-service");
 const { getActiveProxy } = require("../../services/proxy-manager");
 const { hasRole } = require("../../middleware/auth");
 
@@ -44,9 +45,17 @@ router.get("/data/:type", hasRole("admin"), async (req, res) => {
       res.json(await reportService.getSurveyResponseLog(days));
     else if (type === "quiz-performance")
       res.json(await reportService.getQuizPerformance(days));
+    // AMS Availability — duty time only; from/to are inclusive local dates (YYYY-MM-DD)
+    else if (type === "ams-availability")
+      res.json(await amsReportService.getAmsAvailabilityReport(req.query));
+    else if (type === "ams-crew-cover")
+      res.json(await amsReportService.getAmsCrewCoverReport(req.query));
+    else if (type === "ams-turnouts")
+      res.json(await amsReportService.getAmsTurnoutReport(req.query));
     else
       res.status(400).json({ error: "Unknown report type" });
   } catch (e) {
+    if (e instanceof amsReportService.AmsReportParamError) return res.status(400).json({ error: e.message });
     logger.error("Report Error", e);
     res.status(500).json({ error: e.message });
   }

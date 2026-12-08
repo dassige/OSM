@@ -13,6 +13,14 @@ const logger = require('../../services/logger');
 const { hasRole } = require('../../middleware/auth');
 const amsService = require('../../services/ams-service');
 const { localDateToUtcIso } = require('../../services/ams-parser');
+const { getNzPublicHolidays, REGION_OPTIONS, MATARIKI_LAST_YEAR, isValidRegion } = require('../../services/nz-holidays');
+const { DUTY_RULE_TEXT } = require('../../services/ams-duty');
+
+const HOLIDAY_REGION_KEY = 'amsHolidayRegion';
+async function currentRegion() {
+    const prefs = await db.getPreferences();
+    return isValidRegion(prefs[HOLIDAY_REGION_KEY]) ? prefs[HOLIDAY_REGION_KEY] : 'none';
+}
 
 const MAX_FILE_MB = 10;
 const actorOf = (req) => (req.apiKeyUser || req.session?.user)?.name || 'Unknown';
@@ -116,6 +124,46 @@ router.get('/events', hasRole('admin'), async (req, res) => {
             return res.status(400).json({ error: 'group must be one of available, unavailable, standby, incident, other.' });
         }
         res.json(await db.getAmsEvents({ from: fromIso, to: toIso, employeeNumber, group, limit }));
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// ── GET /api/ams/settings ──────────────────────────────────────────────────
+router.get('/settings', hasRole('admin'), async (req, res) => {
+    try {
+        res.json({
+            holidayRegion: await currentRegion(),
+            regions: REGION_OPTIONS,
+            dutyRule: DUTY_RULE_TEXT,
+            matarikiKnownUntil: MATARIKI_LAST_YEAR,
+        });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// ── PUT /api/ams/settings ──────────────────────────────────────────────────
+router.put('/settings', hasRole('superadmin'), rejectInDemo, async (req, res) => {
+    try {
+        const region = req.body && req.body.holidayRegion;
+        if (!isValidRegion(region)) return res.status(400).json({ error: 'holidayRegion must be one of the listed regions.' });
+        const previous = await currentRegion();
+        await db.savePreference(HOLIDAY_REGION_KEY, region);
+        await db.logEvent(actorOf(req), 'AMS', 'AMS Settings Updated', { holidayRegion: region, previousHolidayRegion: previous });
+        logger.info('[AMS] Holiday region updated', { region, actor: actorOf(req) });
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// ── GET /api/ams/holidays?year=YYYY ────────────────────────────────────────
+router.get('/holidays', hasRole('admin'), async (req, res) => {
+    try {
+        const year = req.query.year ? Number(req.query.year) : new Date().getFullYear();
+        if (!Number.isInteger(year) || year < 2000 || year > 2100) return res.status(400).json({ error: 'year must be between 2000 and 2100.' });
+        res.json(getNzPublicHolidays(year, await currentRegion()));
     } catch (e) {
         res.status(500).json({ error: e.message });
     }

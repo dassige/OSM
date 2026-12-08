@@ -162,6 +162,7 @@
       summary = s;
       people = ppl;
       renderSummary();
+      renderNextDownload();
       importsTable.setRows(imports);
       peopleTable.setRows(people);
       fillPersonFilter();
@@ -191,10 +192,77 @@
         <span class="ds-label">Status changes</span><span>${summary.eventCount.toLocaleString(locale())}</span>
         <span class="ds-label">People</span><span>${summary.personCount} — ${summary.linkedCount} linked to members${unlinked
           ? ` <span class="ams-badge ams-unlinked" title="Set their employee number in Manage Members">${unlinked} not linked</span>` : ''}</span>
+        <span class="ds-label">Data loaded up to</span><span><strong>${dateTime(summary.latestDataEnd)}</strong></span>
+        <span class="ds-label">Latest status change</span><span>${dateTime(summary.lastChangeAt)}</span>
         <span class="ds-label">Imports</span><span>${summary.importCount} (last ${importedAt(summary.lastImportAt)})</span>
       </div>`;
     $('amsPurgeBtn').disabled = demo();
   }
+
+  /** "Start the next download from …" hint above the upload box. */
+  function renderNextDownload() {
+    const box = $('amsNextDownload');
+    if (!summary || !summary.latestDataEnd) {
+      box.style.display = 'none';
+      return;
+    }
+    box.innerHTML = `Data is loaded up to <strong>${dateTime(summary.latestDataEnd)}</strong>. Start the next AMS download from
+      <strong>${dateOnly(summary.latestDataEnd)}</strong> — overlapping the previous report is fine, nothing is stored twice.`;
+    box.style.display = 'block';
+  }
+
+  // ── Duty time & public holidays ──────────────────────────────────────────
+  let settings = null;
+
+  async function loadSettings() {
+    try {
+      settings = await getJson('/api/ams/settings');
+      $('amsDutyRule').textContent = settings.dutyRule;
+      const sel = $('amsHolidayRegion');
+      sel.innerHTML = settings.regions.map((r) => `<option value="${U.esc(r.value)}">${U.esc(r.label)}</option>`).join('');
+      sel.value = settings.holidayRegion;
+      const yearSel = $('amsHolidayYear');
+      if (!yearSel.options.length) {
+        const now = new Date().getFullYear();
+        for (let y = now + 1; y >= now - 3; y--) yearSel.insertAdjacentHTML('beforeend', `<option value="${y}">${y}</option>`);
+        yearSel.value = String(now);
+      }
+      await loadHolidays();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  async function loadHolidays() {
+    const year = Number($('amsHolidayYear').value);
+    const list = await getJson(`/api/ams/holidays?year=${year}`);
+    $('amsHolidayList').innerHTML = list.map((h) => {
+      const [y, m, d] = h.date.split('-').map(Number);
+      const day = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale(), { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+      return `<li><span class="ams-hday">${U.esc(day)}</span><span>${U.esc(h.name)}</span></li>`;
+    }).join('');
+    const note = $('amsMatarikiNote');
+    note.style.display = settings && year > settings.matarikiKnownUntil ? 'block' : 'none';
+    note.textContent = settings ? `Matariki dates are only known up to ${settings.matarikiKnownUntil}: Matariki is missing from this year.` : '';
+  }
+
+  window.amsSaveRegion = async function () {
+    if (demo()) return showToast('Disabled in demo mode.', 'warning');
+    try {
+      const res = await fetch('/api/ams/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ holidayRegion: $('amsHolidayRegion').value }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Save failed');
+      showToast('Public holiday settings saved.', 'success');
+      settings.holidayRegion = $('amsHolidayRegion').value;
+      loadHolidays();
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  };
 
   function fillPersonFilter() {
     const sel = $('amsFilterPerson');
@@ -364,7 +432,7 @@
       uiConfig = await getJson('/ui-config');
     } catch { /* defaults */ }
     if (demo()) {
-      ['amsChooseBtn', 'amsImportBtn', 'amsPurgeBtn'].forEach((id) => {
+      ['amsChooseBtn', 'amsImportBtn', 'amsPurgeBtn', 'amsSaveRegionBtn', 'amsHolidayRegion'].forEach((id) => {
         $(id).disabled = true;
         $(id).title = 'Disabled in demo mode';
       });
@@ -383,6 +451,7 @@
     });
     await Promise.all([importsTable.init(), peopleTable.init(), eventsTable.init()]);
     loadAll();
+    loadSettings();
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -401,6 +470,7 @@
       if (!demo() && e.dataTransfer && e.dataTransfer.files.length) chooseFile(e.dataTransfer.files[0]);
     });
     ['amsFilterPerson', 'amsFilterGroup', 'amsFilterFrom', 'amsFilterTo'].forEach((id) => $(id).addEventListener('change', updateFilterCount));
+    $('amsHolidayYear').addEventListener('change', () => loadHolidays().catch((e) => showToast(e.message, 'error')));
 
     const tabBtn = document.querySelector('.st-tab-btn[data-tab="ams"]');
     tabBtn.addEventListener('click', init);

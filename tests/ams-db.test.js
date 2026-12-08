@@ -156,8 +156,19 @@ describe('AMS import â€” overlapping uploads', () => {
         expect(window.map((e) => e.employee_number).sort()).toEqual(['900001', '900002', '900003', '900004']);
     });
 
+    it('matches a clipped first row to the stored status even when its edit time differs', async () => {
+        const csv = ['Brigade: Testville', 'Start Date: 25/11/2026 12:00 AM', 'End Date: 05/12/2026 11:59 PM', '',
+            'BrigadeName,FirstName,LastName,EmployeeNumber,FromDate,ToDate,Status,ReasonOfChange,ProfileUpdatedBy,ProfileUpdatedDate,CalendarUpdatedDate,CalendarUpdatedBy',
+            'Testville,Luke,Skywalker,900001,25/11/2026 00:00:00,05/12/2026 23:59:00,Available,Status override,Luke Skywalker,18/11/2026 21:00:00," ",',
+        ].join('\n');
+        const r = await amsService.importAmsFile({ buffer: Buffer.from(csv), fileName: 'p3.csv', actor: 'Tester' });
+        expect(r).toMatchObject({ inserted: 0, updated: 1, conflicts: 0 });
+        const luke = (await db.getAmsEvents({ employeeNumber: '900001' }))[0];
+        expect(luke).toMatchObject({ status: 'Available', started_at: '2026-11-19T18:00:00Z', ended_at: '2026-12-05T10:59:00Z', is_open: 1 });
+    });
+
     it('purges all AMS data', async () => {
-        expect(await db.purgeAmsData()).toEqual({ eventCount: 13, importCount: 3 });
+        expect(await db.purgeAmsData()).toEqual({ eventCount: 13, importCount: 4 });
         expect(await db.getAmsEvents()).toEqual([]);
     });
 });

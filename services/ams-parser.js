@@ -13,8 +13,11 @@
 //
 // Quirks handled here:
 //   • Each member's first row is cut at the report start: FromDate is the window
-//     start, while ProfileUpdatedDate holds the real time the status began.
-//     ProfileUpdatedDate is therefore used as the start of every status.
+//     start, while ProfileUpdatedDate holds the time the status was last set.
+//     Only for that row is ProfileUpdatedDate used as the start (startClipped =
+//     true, so the import can match it to a status already stored). On every
+//     other row FromDate is the start: ProfileUpdatedDate is an edit time and
+//     can be earlier (e.g. a status scheduled in advance).
 //   • Each member's last row is cut at the report end (ToDate = window end): the
 //     status was still current, so the event is returned with isOpen = true.
 //   • "Threshold Worker" changes are automatic resets after an incident.
@@ -37,13 +40,14 @@ const REQUIRED_COLUMNS = [
 const SYSTEM_ACTORS = new Set(['threshold worker']);
 const MAX_WARNINGS = 50;
 
-/** Status → reporting group: available | unavailable | standby | incident | other. */
-function statusGroup(status) {
+/** Status (+ reason) → reporting group: available | unavailable | standby | incident | other. */
+function statusGroup(status, reason) {
     const s = String(status || '').trim().toLowerCase();
     if (s === 'available') return 'available';
     if (s === 'unavailable') return 'unavailable';
     if (s === 'standby') return 'standby';
-    if (/^(responding|arrived)\b/.test(s) || s.includes('incident')) return 'incident';
+    if (/^(responding|arrived|active)\b/.test(s) || s.includes('incident') || s.includes('appliance')) return 'incident';
+    if (String(reason || '').trim().toLowerCase() === 'on incident') return 'incident';
     return 'other';
 }
 
@@ -229,7 +233,6 @@ function parseAmsCsv(input, { timeZone = 'Pacific/Auckland' } = {}) {
     const events = [];
     const members = [];
     const unknownStatuses = new Set();
-    let mismatchedStarts = 0;
     let gaps = 0;
     for (const [employeeNumber, list] of byMember) {
         list.sort((a, b) => a.from - b.from || a.to - b.to || a.rowNo - b.rowNo);
@@ -239,13 +242,14 @@ function parseAmsCsv(input, { timeZone = 'Pacific/Auckland' } = {}) {
         list.forEach((r, idx) => {
             const isFirst = idx === 0;
             const isLast = idx === list.length - 1;
-            // Real start: ProfileUpdatedDate, unless it is missing or later than the row start.
+            // The first row is cut at the window start: its real start is ProfileUpdatedDate
+            // (when present and not later). Every other row starts at FromDate.
+            const startClipped = isFirst && r.from === windowStart;
             let start = r.from;
-            if (r.profileUpdated !== null && r.profileUpdated <= r.from) start = r.profileUpdated;
-            if (!isFirst && r.profileUpdated !== null && r.profileUpdated !== r.from) mismatchedStarts++;
+            if (startClipped && r.profileUpdated !== null && r.profileUpdated <= r.from) start = r.profileUpdated;
             if (!isFirst && r.from !== list[idx - 1].to) gaps++;
 
-            const group = statusGroup(r.status);
+            const group = statusGroup(r.status, r.reason);
             if (group === 'other') unknownStatuses.add(r.status);
             const key = `${start}|${r.status.toLowerCase()}`;
             if (keys.has(key)) {
@@ -259,10 +263,11 @@ function parseAmsCsv(input, { timeZone = 'Pacific/Auckland' } = {}) {
                 isSystem: SYSTEM_ACTORS.has(String(r.updatedBy || '').toLowerCase()),
                 startedAt: toIso(start), endedAt: toIso(r.to),
                 isOpen: isLast && r.to === windowEnd,
+                startClipped,
+                clippedFrom: startClipped ? toIso(r.from) : null,
             });
         });
     }
-    if (mismatchedStarts) warn(`${mismatchedStarts} row(s) have a ProfileUpdatedDate different from FromDate: ProfileUpdatedDate was used as the start.`);
     if (gaps) warn(`${gaps} row(s) do not start where the member's previous row ended (gap or overlap in the AMS data).`);
     if (unknownStatuses.size) warn(`Unknown status value(s) stored as "other": ${[...unknownStatuses].join(', ')}.`);
     if (suppressed) warnings.push(`…and ${suppressed} more warning(s).`);

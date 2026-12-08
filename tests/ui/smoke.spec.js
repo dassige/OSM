@@ -77,6 +77,20 @@ test.describe('Smoke — authenticated pages', () => {
     await expect(page.locator('#amsImportBtn')).toBeDisabled();
     expect(errors, `JS errors on the AMS tab:\n${errors.join('\n')}`).toEqual([]);
   });
+
+  // AMS reports use select/date parameters and inline SVG charts rendered client-side.
+  test('Reports — AMS reports run without JS errors', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    await loadPage(page, '/reports.html');
+    for (const key of ['ams-availability', 'ams-crew-cover', 'ams-turnouts']) {
+      await page.selectOption('#reportSelect', key);
+      await expect(page.locator('#param_from')).toBeAttached();
+      await page.evaluate(() => runReport());
+      await expect(page.locator('#reportPanel .rpt-header')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('#reportPanel')).toContainText('Duty time only');
+    }
+    expect(errors, `JS errors on AMS reports:\n${errors.join('\n')}`).toEqual([]);
+  });
 });
 
 test.describe('Smoke — public pages', () => {

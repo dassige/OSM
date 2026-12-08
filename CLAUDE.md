@@ -70,6 +70,9 @@ services/
   ai-service.js                  — AI text-answer grading (Gemini, local Ollama, or TypeSafe Jev)
   ams-parser.js                  — FENZ AMS availability CSV parser (pure)
   ams-service.js                 — AMS report import: duplicate check, merge, employee-number linking
+  ams-duty.js                    — Brigade duty-time schedule (weekdays 17:30–06:30, weekends, holidays) for AMS reports
+  ams-report-service.js          — AMS reports (availability, crew cover, turnouts) — duty time only
+  nz-holidays.js                 — NZ public holidays (national + regional anniversary day)
   booking-service.js             — Booking validation, slot generation, local-time helpers (pure)
   booking-notifier.js            — Booking invitations/reminders (email + WhatsApp, demo-simulated)
   env-validator.js               — Startup environment / config validation
@@ -346,7 +349,7 @@ Use these consistently:
 | `Surveys` | Survey publish, template create/update/delete, instance archive/delete |
 | `Training` | Session created/deleted |
 | `Bookings` | Booking template create/update/delete/duplicate; event publish, lock/enable toggle, archive, delete; admin book/cancel; reminders; public member bookings |
-| `AMS` | AMS availability report import, AMS data purge |
+| `AMS` | AMS availability report import, AMS data purge, AMS settings (holiday region) |
 
 ### Example — delete with pre-fetch
 ```js
@@ -1740,6 +1743,8 @@ No `hasRole()` guard is needed — the route relies on `globalAuthGuard` in `ser
 - Use `locale` from `uiConfig.locale` (default `'en-NZ'`) when formatting dates: `new Date(dateStr).toLocaleDateString(locale)`.
 - Never hardcode colours — use inline `color:green` / `color:#dc3545` for status indicators, not CSS variables (these must survive PDF export).
 - For non-paginated reports, set `paginate: false` and omit `getItems`, `renderHeader`, `renderItems` — put everything in `render`.
+- `params[].type` may be `number`, `text`, `date` (custom date picker attached automatically) or `select` (with `options: [{ value, label }]`); `default` may be a function (e.g. today's date). Each param can carry a `title` tooltip.
+- Charts in reports must be inline SVG built in `render()` (see `public/reports/ams-common.js`) — the PDF export sanitises the HTML, so canvas/JS chart libraries do not survive.
 
 #### 4. Wire up `reports.html`
 
@@ -1788,6 +1793,9 @@ For `params` entries with a `prefKey`, use the pattern `rpt_<shortname>_<param>`
 | By Skill days | `rpt_skill_days` |
 | Verification History days | `rpt_hist_days` |
 | Survey Response Log days | `rpt_surv_days` |
+| AMS Availability by Member from / to / group / sort | `rpt_amsav_from`, `rpt_amsav_to`, `rpt_amsav_group`, `rpt_amsav_sort` |
+| AMS Crew Cover from / to / group / minimum crew | `rpt_amscrew_from`, `rpt_amscrew_to`, `rpt_amscrew_group`, `rpt_amscrew_min` |
+| AMS Incident Turnouts from / to / sort | `rpt_amsto_from`, `rpt_amsto_to`, `rpt_amsto_sort` |
 
 ---
 

@@ -55,6 +55,9 @@
         .ds-drop { border: 2px dashed var(--border-color); border-radius: 6px; padding: 18px; background: var(--bg-body); transition: border-color 0.2s; }
         .ds-drop.dragging { border-color: var(--primary); }
         .ams-sub { margin: 14px 0 6px; font-size: 0.95em; }
+        .ams-holidays { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px 16px; font-size: 0.9em; }
+        .ams-holidays li { display: flex; gap: 10px; padding: 3px 0; border-bottom: 1px dashed var(--border-color); }
+        .ams-holidays .ams-hday { color: var(--text-muted); min-width: 92px; }
         .ams-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.78em; font-weight: 700; color: #fff; white-space: nowrap; }
         .ams-available { background: var(--success); }
         .ams-unavailable { background: var(--text-muted); }
@@ -342,6 +345,7 @@
                     app and import it here. Reports can overlap: status changes already stored are recognised and not
                     duplicated, and statuses that were still current at the end of an earlier report are closed or
                     extended by the newer one.</p>
+                <div id="amsNextDownload" class="ds-note" style="display:none; margin-bottom:12px;"></div>
                 <div class="ds-drop" id="amsDropZone">
                     <input type="file" id="amsFile" accept=".csv,text/csv" style="display:none"
                         title="Select the AMS availability report CSV to import">
@@ -378,6 +382,25 @@
                     <button type="button" class="btn-danger" id="amsPurgeBtn" onclick="amsPurgeData()" disabled
                         title="Permanently delete all stored AMS status changes and the import history">Purge All AMS Data</button>
                 </div>
+            </div>
+
+            <div class="system-card">
+                <h2>Duty Time &amp; Public Holidays</h2>
+                <p id="amsDutyRule" class="ds-muted" style="font-size:0.92em;"></p>
+                <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:10px 0 14px;">
+                    <div class="form-group" style="margin:0; min-width:260px;">
+                        <label for="amsHolidayRegion">Regional anniversary day</label>
+                        <select id="amsHolidayRegion" title="Regional anniversary day added to the national public holidays"></select>
+                    </div>
+                    <button type="button" class="btn-success" id="amsSaveRegionBtn" onclick="amsSaveRegion()"
+                        title="Save the regional anniversary day used by the AMS reports">Save</button>
+                    <div class="form-group" style="margin:0 0 0 auto;">
+                        <label for="amsHolidayYear">Year</label>
+                        <select id="amsHolidayYear" title="Show the public holidays of this year"></select>
+                    </div>
+                </div>
+                <ul id="amsHolidayList" class="ams-holidays"></ul>
+                <p id="amsMatarikiNote" class="ds-muted" style="display:none;"></p>
             </div>
 
             <div class="system-card">

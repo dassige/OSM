@@ -652,6 +652,129 @@
       "description": "Read-only report data endpoints.",
       "item": [
         {
+          "name": "AMS Availability Report",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/data/ams-availability?from=2026-01-01&to=2026-01-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "data",
+                "ams-availability"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-01-31"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AMS Availability Report | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('AMS Availability Report | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('AMS Availability Report | Has items and meta', () => { const b = pm.response.json(); pm.expect(b.items).to.be.an('array'); pm.expect(b).to.have.property('meta'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMS Crew Cover Report",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/data/ams-crew-cover?from=2026-01-01&to=2026-01-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "data",
+                "ams-crew-cover"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-01-31"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AMS Crew Cover Report | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('AMS Crew Cover Report | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('AMS Crew Cover Report | Has items and meta', () => { const b = pm.response.json(); pm.expect(b.items).to.be.an('array'); pm.expect(b).to.have.property('meta'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMS Turnouts Report",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/data/ams-turnouts?from=2026-01-01&to=2026-01-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "data",
+                "ams-turnouts"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-01-31"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AMS Turnouts Report | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('AMS Turnouts Report | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('AMS Turnouts Report | Has items and meta', () => { const b = pm.response.json(); pm.expect(b.items).to.be.an('array'); pm.expect(b).to.have.property('meta'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Survey Participation Overview",
           "request": {
             "method": "GET",
@@ -1345,6 +1468,72 @@
                   "pm.test('List AMS Status Changes | Status 200', () => pm.response.to.have.status(200));",
                   "pm.test('List AMS Status Changes | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
                   "pm.test('List AMS Status Changes | Returns array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get AMS Settings",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/ams/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ams",
+                "settings"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Get AMS Settings | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Get AMS Settings | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('Get AMS Settings | Has holidayRegion', () => pm.expect(pm.response.json()).to.have.property('holidayRegion'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Public Holidays",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/ams/holidays?year=2026",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ams",
+                "holidays"
+              ],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "2026"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('List Public Holidays | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('List Public Holidays | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('List Public Holidays | Returns array', () => pm.expect(pm.response.json()).to.be.an('array'));"
                 ]
               }
             }

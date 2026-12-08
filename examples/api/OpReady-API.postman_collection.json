@@ -2860,6 +2860,124 @@
                      "name":  "Reports",
                      "description":  "Compliance and verification reports. Requires admin role.",
                      "item":  [
+                         {
+                           "name": "AMS — Availability by Member",
+                           "request": {
+                             "method": "GET",
+                             "url": {
+                               "raw": "{{baseUrl}}/api/reports/data/ams-availability?from=2026-01-01&to=2026-11-30&groupBy=month&sort=available",
+                               "host": [
+                                 "{{baseUrl}}"
+                               ],
+                               "path": [
+                                 "api",
+                                 "reports",
+                                 "data",
+                                 "ams-availability"
+                               ],
+                               "query": [
+                                 {
+                                   "key": "from",
+                                   "value": "2026-01-01",
+                                   "description": "First local day (YYYY-MM-DD), inclusive"
+                                 },
+                                 {
+                                   "key": "to",
+                                   "value": "2026-11-30",
+                                   "description": "Last local day (YYYY-MM-DD), inclusive"
+                                 },
+                                 {
+                                   "key": "groupBy",
+                                   "value": "month",
+                                   "description": "month | week"
+                                 },
+                                 {
+                                   "key": "sort",
+                                   "value": "available",
+                                   "description": "name | available"
+                                 }
+                               ]
+                             },
+                             "description": "Share of duty time each member was available, per month or week. Duty time only: weekdays 17:30–06:30, all weekend and all public holidays; statuses outside duty time are ignored."
+                           }
+                         },
+                         {
+                           "name": "AMS — Crew Cover",
+                           "request": {
+                             "method": "GET",
+                             "url": {
+                               "raw": "{{baseUrl}}/api/reports/data/ams-crew-cover?from=2026-01-01&to=2026-11-30&groupBy=month&minCrew=4",
+                               "host": [
+                                 "{{baseUrl}}"
+                               ],
+                               "path": [
+                                 "api",
+                                 "reports",
+                                 "data",
+                                 "ams-crew-cover"
+                               ],
+                               "query": [
+                                 {
+                                   "key": "from",
+                                   "value": "2026-01-01",
+                                   "description": "First local day (YYYY-MM-DD), inclusive"
+                                 },
+                                 {
+                                   "key": "to",
+                                   "value": "2026-11-30",
+                                   "description": "Last local day (YYYY-MM-DD), inclusive"
+                                 },
+                                 {
+                                   "key": "groupBy",
+                                   "value": "month",
+                                   "description": "month | week"
+                                 },
+                                 {
+                                   "key": "minCrew",
+                                   "value": "4",
+                                   "description": "Members needed to turn out (1–30)"
+                                 }
+                               ]
+                             },
+                             "description": "Members available at the same time: average crew, time with the minimum crew, heatmap, weakest stretches. Duty time only: weekdays 17:30–06:30, all weekend and all public holidays; statuses outside duty time are ignored."
+                           }
+                         },
+                         {
+                           "name": "AMS — Incident Turnouts",
+                           "request": {
+                             "method": "GET",
+                             "url": {
+                               "raw": "{{baseUrl}}/api/reports/data/ams-turnouts?from=2026-01-01&to=2026-11-30&sort=turnouts",
+                               "host": [
+                                 "{{baseUrl}}"
+                               ],
+                               "path": [
+                                 "api",
+                                 "reports",
+                                 "data",
+                                 "ams-turnouts"
+                               ],
+                               "query": [
+                                 {
+                                   "key": "from",
+                                   "value": "2026-01-01",
+                                   "description": "First local day (YYYY-MM-DD), inclusive"
+                                 },
+                                 {
+                                   "key": "to",
+                                   "value": "2026-11-30",
+                                   "description": "Last local day (YYYY-MM-DD), inclusive"
+                                 },
+                                 {
+                                   "key": "sort",
+                                   "value": "turnouts",
+                                   "description": "name | turnouts"
+                                 }
+                               ]
+                             },
+                             "description": "Callouts from AMS incident statuses, turnouts and time to arrive per member. Duty time only: weekdays 17:30–06:30, all weekend and all public holidays; statuses outside duty time are ignored."
+                           }
+                         },
                                   {
                                       "name":  "Report — By Member",
                                       "request":  {
@@ -5293,6 +5411,76 @@
                          ]
                        },
                        "description": "Deletes every stored AMS status change and the import history. Members keep their employee numbers. Superadmin only; disabled in demo mode."
+                     }
+                   },
+                   {
+                     "name": "Get AMS Settings",
+                     "request": {
+                       "method": "GET",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/settings",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "settings"
+                         ]
+                       },
+                       "description": "Duty rule, regional anniversary day and the available regions."
+                     }
+                   },
+                   {
+                     "name": "Set Holiday Region",
+                     "request": {
+                       "method": "PUT",
+                       "header": [
+                         {
+                           "key": "Content-Type",
+                           "value": "application/json"
+                         }
+                       ],
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/settings",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "settings"
+                         ]
+                       },
+                       "body": {
+                         "mode": "raw",
+                         "raw": "{\n  \"holidayRegion\": \"auckland\"\n}"
+                       },
+                       "description": "Regional anniversary day added to the national public holidays. Superadmin only; disabled in demo mode."
+                     }
+                   },
+                   {
+                     "name": "List Public Holidays",
+                     "request": {
+                       "method": "GET",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/ams/holidays?year=2026",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "ams",
+                           "holidays"
+                         ],
+                         "query": [
+                           {
+                             "key": "year",
+                             "value": "2026"
+                           }
+                         ]
+                       },
+                       "description": "Observed public holidays of a year as used by the AMS reports."
                      }
                    }
                  ]

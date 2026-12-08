@@ -372,10 +372,12 @@ const helpContent = {
             <h3>AMS Availability tab</h3>
             <p>Stores the brigade's availability history from the FENZ AMS app, for the AMS Availability reports.</p>
             <ul>
+                <li><strong>Data loaded up to:</strong> shown above the upload box and in Stored Data — start the next AMS download from that date (an overlap is fine).</li>
                 <li><strong>Import:</strong> download the <em>Availability Detail Report</em> CSV from AMS and import it here. Reports can overlap — status changes already stored are not duplicated, and statuses still current at the end of an older report are closed by the newer one. Importing the exact same file twice changes nothing.</li>
                 <li><strong>Conflicts:</strong> when two reports disagree about when a status ended, the stored value is kept and the import result lists the conflict.</li>
                 <li><strong>Periods covered:</strong> only the periods of the imported reports have data. Import reports back-to-back to avoid gaps.</li>
                 <li><strong>People in AMS:</strong> people are linked to members by FENZ employee number. Imports save the number on a member automatically when the name matches exactly one member; set it in Manage Members for anyone <em>Not linked</em>.</li>
+                <li><strong>Duty Time &amp; Public Holidays:</strong> the reports count duty time only (weekdays 17:30–06:30, weekends, public holidays). Choose your <strong>regional anniversary day</strong> so it counts as a public holiday, and check the holiday list per year.</li>
                 <li><strong>Status Changes:</strong> browse the stored statuses by person, status and period. <em>System</em> changes are automatic resets by AMS after an incident.</li>
                 <li><strong>Purge All AMS Data:</strong> deletes every stored status change and the import history (type <code>PURGE</code> to confirm). Members keep their employee numbers. Import and purge are disabled in demo mode.</li>
             </ul>
@@ -508,6 +510,15 @@ const helpContent = {
             <h3>Quiz Reports</h3>
             <ul>
                 <li><strong>Quiz Performance:</strong> For each Quiz Game with activity in a configurable lookback period — sessions run, members/teams invited vs. submitted, average/best/worst score, and that game's most-missed questions (lowest correct-answer rate) across both individual sessions and team setups.</li>
+            </ul>
+
+            <h3>AMS Availability Reports</h3>
+            <p>Built from the AMS data imported in System Tools → AMS Availability. Every report has a <strong>From / To</strong> date range and ends with a chart. <strong>Only duty time is counted</strong>: weekdays 17:30–06:30, all weekend and all public holidays — AMS statuses outside duty time are not considered. Status changes shorter than 60 seconds are ignored.</p>
+            <ul>
+                <li><strong>Availability by Member:</strong> % of duty time each member was available, per month or week, ordered by name or most available, with hours per status. Time responding to or at an incident counts as available; Standby is shown separately.</li>
+                <li><strong>Crew Cover:</strong> how many members were available at the same time — average crew, share of duty time with at least the <em>Minimum crew</em>, a day-and-hour heatmap and the longest stretches below the minimum.</li>
+                <li><strong>Incident Turnouts:</strong> callouts during duty time worked out from the incident statuses, with turnouts, share of callouts and average time from responding to arriving per member.</li>
+                <li>Periods without imported AMS data show as <em>no data</em>, never as unavailable.</li>
             </ul>
 
             <h3>Export Options</h3>

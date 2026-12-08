@@ -61,7 +61,13 @@ async function importAmsEvents({ fileName, fileHash, brigade, windowStart, windo
         );
 
         const select = await db.prepare(
-            'SELECT id, ended_at, is_open FROM ams_status_events WHERE employee_number = ? AND started_at = ? AND status = ?',
+            'SELECT id, started_at, ended_at, is_open FROM ams_status_events WHERE employee_number = ? AND started_at = ? AND status = ?',
+        );
+        // A first row cut at the window start continues the stored status that covers that moment.
+        const selectCovering = await db.prepare(
+            `SELECT id, started_at, ended_at, is_open FROM ams_status_events
+              WHERE employee_number = ? AND status = ? AND started_at <= ? AND ended_at >= ?
+              ORDER BY started_at DESC LIMIT 1`,
         );
         const insert = await db.prepare(
             `INSERT INTO ams_status_events
@@ -78,8 +84,13 @@ async function importAmsEvents({ fileName, fileHash, brigade, windowStart, windo
         const counts = { inserted: 0, updated: 0, unchanged: 0, conflicts: 0 };
         const conflictSamples = [];
         try {
-            for (const e of events) {
-                const existing = await select.get([e.employeeNumber, e.startedAt, e.status]);
+            for (const ev of events) {
+                let e = ev;
+                let existing = await select.get([e.employeeNumber, e.startedAt, e.status]);
+                if (!existing && e.startClipped && e.clippedFrom) {
+                    existing = await selectCovering.get([e.employeeNumber, e.status, e.clippedFrom, e.clippedFrom]);
+                    if (existing) e = { ...e, startedAt: existing.started_at };
+                }
                 const decision = mergeDecision(existing, e);
                 if (decision === 'insert') {
                     await insert.run([
@@ -105,6 +116,7 @@ async function importAmsEvents({ fileName, fileHash, brigade, windowStart, windo
             }
         } finally {
             await select.finalize();
+            await selectCovering.finalize();
             await insert.finalize();
             await update.finalize();
         }
@@ -160,7 +172,10 @@ async function getAmsSummary() {
         `SELECT COUNT(DISTINCT e.employee_number) AS n
            FROM ams_status_events e JOIN members m ON m.employee_number = e.employee_number`,
     );
-    const imports = await db.get('SELECT COUNT(*) AS n, MAX(imported_at) AS lastImportAt FROM ams_imports');
+    const imports = await db.get(
+        'SELECT COUNT(*) AS n, MAX(imported_at) AS lastImportAt, MAX(window_end) AS latestDataEnd FROM ams_imports',
+    );
+    const lastChange = await db.get('SELECT MAX(started_at) AS lastChangeAt FROM ams_status_events');
     const brigades = await getAmsBrigadeNames();
     return {
         brigade: brigades[0] || null,
@@ -169,6 +184,8 @@ async function getAmsSummary() {
         linkedCount: linked.n,
         importCount: imports.n,
         lastImportAt: imports.lastImportAt,
+        latestDataEnd: imports.latestDataEnd,     // end of the newest imported report period — start the next download here
+        lastChangeAt: lastChange.lastChangeAt,    // most recent status change stored
         firstStart: events.firstStart,
         lastEnd: events.lastEnd,
         coverage: await getAmsCoverage(),
@@ -220,6 +237,21 @@ async function getAmsEvents({ from, to, employeeNumber, group, limit = 1000 } = 
     );
 }
 
+/**
+ * Every status change overlapping [fromIso, toIso), for reports — no row limit.
+ * Ordered by person, then time.
+ */
+async function getAmsEventsBetween(fromIso, toIso) {
+    const db = await initDB();
+    return db.all(
+        `SELECT employee_number, status, status_group, reason, updated_by, is_system, started_at, ended_at, is_open
+           FROM ams_status_events
+          WHERE ended_at > ? AND started_at < ?
+          ORDER BY employee_number, started_at, ended_at`,
+        [fromIso, toIso],
+    );
+}
+
 /** Delete every AMS status change and import record. Returns the counts removed. */
 async function purgeAmsData() {
     const db = await initDB();
@@ -246,5 +278,6 @@ module.exports = {
     getAmsSummary,
     getAmsPeople,
     getAmsEvents,
+    getAmsEventsBetween,
     purgeAmsData,
 };

@@ -101,22 +101,37 @@ function renderParams(params) {
     label.style.fontWeight = "bold";
     label.style.display = "block";
 
-    const input = document.createElement("input");
-    input.type = p.type || "text";
+    // type "select" renders a dropdown from p.options [{ value, label }]; "date" uses datepicker.js
+    const input = document.createElement(p.type === "select" ? "select" : "input");
+    if (p.type === "select") {
+      (p.options || []).forEach((o) => {
+        const opt = document.createElement("option");
+        opt.value = o.value;
+        opt.textContent = o.label;
+        input.appendChild(opt);
+      });
+    } else {
+      input.type = p.type || "text";
+    }
     input.id = `param_${p.key}`; // e.g. param_days
-    input.style.width = "100px";
+    input.title = p.title || p.label;
+    input.style.width = p.type === "select" ? "auto" : (p.type === "date" ? "135px" : "100px");
     input.style.padding = "4px";
     input.style.borderRadius = "4px";
     input.style.border = "1px solid #ccc";
+    label.htmlFor = input.id;
 
-    // Load value from Prefs OR Default
+    // Load value from Prefs OR Default (a default may be a function, e.g. "today")
     const savedVal = userPrefs[p.prefKey];
-    input.value = savedVal !== undefined ? savedVal : p.default;
+    const def = typeof p.default === "function" ? p.default(appConfig) : p.default;
+    input.value = savedVal !== undefined && savedVal !== "" ? savedVal : def;
+    if (p.type === "select" && input.value === "" && def !== undefined) input.value = def;
 
     wrapper.appendChild(label);
     wrapper.appendChild(input);
     paramContainer.appendChild(wrapper);
   });
+  if (window.DatePicker) window.DatePicker.attachAll();
 }
 
 async function runReport() {
@@ -158,7 +173,10 @@ async function runReport() {
     const res = await fetch(
       `/api/reports/data/${key}?${queryParams.toString()}`,
     );
-    if (!res.ok) throw new Error("Failed to load data");
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || "Failed to load data");
+    }
 
     const data = await res.json();
     if (reportDef.paginate) {

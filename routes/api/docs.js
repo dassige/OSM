@@ -2124,9 +2124,14 @@ const spec = {
                         required: true,
                         schema: {
                             type: 'string',
-                            enum: ['by-member', 'by-skill', 'planned-sessions', 'critical-overdue', 'compliance-matrix', 'verification-history', 'training-attendance', 'survey-participation', 'survey-response-log', 'quiz-performance']
+                            enum: ['by-member', 'by-skill', 'planned-sessions', 'critical-overdue', 'compliance-matrix', 'verification-history', 'training-attendance', 'survey-participation', 'survey-response-log', 'quiz-performance', 'ams-availability', 'ams-crew-cover', 'ams-turnouts']
                         }
                     },
+                    { name: 'from', in: 'query', required: false, schema: { type: 'string', format: 'date' }, description: 'AMS reports (required): first local day of the period, inclusive. Range at most 3 years.' },
+                    { name: 'to', in: 'query', required: false, schema: { type: 'string', format: 'date' }, description: 'AMS reports (required): last local day of the period, inclusive.' },
+                    { name: 'groupBy', in: 'query', required: false, schema: { type: 'string', enum: ['month', 'week'], default: 'month' }, description: 'ams-availability, ams-crew-cover: period grouping (weeks run Monday–Sunday).' },
+                    { name: 'sort', in: 'query', required: false, schema: { type: 'string', enum: ['name', 'available', 'turnouts'], default: 'name' }, description: 'ams-availability: name | available (most available first). ams-turnouts: name | turnouts (most turnouts first).' },
+                    { name: 'minCrew', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 30, default: 4 }, description: 'ams-crew-cover: number of available members needed to turn out.' },
                     {
                         name: 'days',
                         in: 'query',
@@ -2137,9 +2142,11 @@ const spec = {
                 ],
                 responses: {
                     200: { description: 'Report data array or object. When the skills data comes from the six-month PDF report (pdf-report plugin): skill entries carry `dueLabel` ("Nov 2026", "Lapsed") alongside the derived `dueDate`; `meta.sourceWindowMonths` is 6 (null for complete sources); and in compliance-matrix a tracked skill absent from the report has status `not-listed` (not due within the window) instead of `missing`. `meta.unmatchedNames` (by-member, by-skill, critical-overdue, compliance-matrix) counts report names not matched to a member, whose skills are left out.' },
+                    400: { description: 'Unknown report type, or invalid AMS report parameters (dates, range)' },
                     401: { description: 'Not authenticated' },
                     403: { description: 'Insufficient role — admin or above required' }
-                }
+                },
+                description: 'AMS reports (ams-*) count duty time only: weekdays 17:30–06:30, all weekend and all NZ public holidays (national + the regional anniversary day set in System Tools). Statuses outside duty time are ignored, and only time inside imported AMS report periods counts as data. Response: `{ items, meta }` — meta carries dutyRule, holidays, dutyHours, coveredHours and periods [{ key, from, to, dutyHours, coveredHours }]. ams-availability items: one per person with periods[] and total { knownHours, availableHours (incl. incident), incidentHours, standbyHours, unavailableHours, noDataHours, pct }. ams-crew-cover items: one per period { avgCrew, pctAtLeastMin, hoursBelowMin, minCrew, maxCrew, histPct[0..6+] }, meta.heatmap[7][24] (Monday first) and meta.weakest[]. ams-turnouts items: one per person { turnouts, pctOfCallouts, avgArriveSecs }, meta.callouts[] { start, end, dayType, holiday, responders[], firstArrivalSecs }.'
             }
         },
         '/api/reports/pdf': {
@@ -3680,6 +3687,8 @@ const spec = {
                             linkedCount: { type: 'integer', example: 17 },
                             importCount: { type: 'integer', example: 2 },
                             lastImportAt: { type: 'string', nullable: true },
+                            latestDataEnd: { type: 'string', format: 'date-time', nullable: true, description: 'End of the newest imported report period — start the next AMS download from this date' },
+                            lastChangeAt: { type: 'string', format: 'date-time', nullable: true, description: 'Most recent status change stored' },
                             firstStart: { type: 'string', format: 'date-time', nullable: true },
                             lastEnd: { type: 'string', format: 'date-time', nullable: true },
                             coverage: { type: 'array', description: 'Merged report periods (UTC)', items: { type: 'object', properties: {
@@ -3739,6 +3748,49 @@ const spec = {
                 responses: {
                     200: { description: 'Status changes', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/AmsStatusEvent' } } } } },
                     400: { description: 'Invalid date, date range or group' }
+                }
+            }
+        },
+        '/api/ams/settings': {
+            get: {
+                tags: ['AMS Availability'],
+                summary: 'Duty-time rule and public-holiday settings used by the AMS reports (admin)',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                responses: {
+                    200: { description: 'Settings', content: { 'application/json': { schema: { type: 'object', properties: {
+                        holidayRegion: { type: 'string', example: 'auckland', description: 'Regional anniversary day added to the national holidays ("none" = national only)' },
+                        regions: { type: 'array', items: { type: 'object', properties: { value: { type: 'string' }, label: { type: 'string' } } } },
+                        dutyRule: { type: 'string' },
+                        matarikiKnownUntil: { type: 'integer', example: 2035, description: 'Last year with a Matariki date in OpReady' }
+                    } } } } }
+                }
+            },
+            put: {
+                tags: ['AMS Availability'],
+                summary: 'Set the regional anniversary day (superadmin, disabled in demo mode)',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['holidayRegion'], properties: {
+                    holidayRegion: { type: 'string', example: 'auckland', enum: ['none', 'auckland', 'wellington', 'nelson', 'taranaki', 'otago', 'southland', 'south-canterbury', 'hawkes-bay', 'marlborough', 'canterbury', 'westland', 'chatham-islands'] }
+                } } } } },
+                responses: {
+                    200: { description: 'Saved', content: { 'application/json': { schema: { $ref: '#/components/schemas/Success' } } } },
+                    400: { description: 'Unknown region' },
+                    403: { description: 'Forbidden (superadmin only) or demo mode' }
+                }
+            }
+        },
+        '/api/ams/holidays': {
+            get: {
+                tags: ['AMS Availability'],
+                summary: 'NZ public holidays of a year as used by the AMS reports (observed weekday dates) (admin)',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                parameters: [{ name: 'year', in: 'query', schema: { type: 'integer', minimum: 2000, maximum: 2100 }, description: 'Defaults to the current year' }],
+                responses: {
+                    200: { description: 'Holidays', content: { 'application/json': { schema: { type: 'array', items: { type: 'object', properties: {
+                        date: { type: 'string', format: 'date', example: '2026-04-27' },
+                        name: { type: 'string', example: 'ANZAC Day (observed)' }
+                    } } } } } },
+                    400: { description: 'Invalid year' }
                 }
             }
         },
