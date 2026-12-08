@@ -34,6 +34,8 @@ const CSV = ['Brigade: Testville', 'Start Date: 02/11/2026 12:00 AM', 'End Date:
     row('Han', 'Solo', '900011', '03/11/2026 20:30:00', '03/11/2026 23:59:00', 'Available', 'Status override', 'Threshold Worker', '03/11/2026 20:30:00'),
     row('Leia', 'Organa', '900012', '02/11/2026 00:00:00', '02/11/2026 20:00:00', 'Unavailable', 'Status override', 'Leia Organa', '30/10/2026 09:00:00'),
     row('Leia', 'Organa', '900012', '02/11/2026 20:00:00', '03/11/2026 20:01:00', 'Available', 'Status override', 'Leia Organa', '02/11/2026 20:00:00'),
+    // zero-length AMS artefact: must not count as an arrival (time to arrive stays 19 min)
+    row('Leia', 'Organa', '900012', '03/11/2026 20:01:00', '03/11/2026 20:01:00', 'Arrived at brigade', 'On incident', 'Leia Organa', '03/11/2026 20:01:00'),
     row('Leia', 'Organa', '900012', '03/11/2026 20:01:00', '03/11/2026 20:20:00', 'Responding to brigade', 'On incident', 'Leia Organa', '03/11/2026 20:01:00'),
     row('Leia', 'Organa', '900012', '03/11/2026 20:20:00', '03/11/2026 20:30:00', 'Arrived at brigade', 'On incident', 'Leia Organa', '03/11/2026 20:20:00'),
     row('Leia', 'Organa', '900012', '03/11/2026 20:30:00', '03/11/2026 23:59:00', 'Available', 'Status override', 'Threshold Worker', '03/11/2026 20:30:00'),

@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.3] - 2026/12/09
+
+- fix: AMS import keeps the longest of repeated same-second rows
+
+AMS sometimes writes a zero-length row followed by the real row with
+the same status at the same second (e.g. "Responding to brigade"
+14:17:10 -> 14:17:10, then 14:17:10 -> 14:20:57). The parser treated
+the second row as a duplicate and skipped it. On the Jan-Nov 2026
+data, 17 real rows were lost this way, leaving gaps of a few minutes
+of incident time.
+
 ## [4.1.2] - 2026/12/09
 
 - feat: AMS report PDF names, data range note, "data loaded from" date

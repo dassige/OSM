@@ -53,6 +53,7 @@ describe('mergeDecision', () => {
         ['closed + different end', closed, { endedAt: '2026-11-12T10:00:00Z', isOpen: false }, 'conflict'],
         ['closed + open earlier window end', closed, { endedAt: '2026-11-10T00:00:00Z', isOpen: true }, 'unchanged'],
         ['closed + open later window end', closed, { endedAt: '2026-11-13T00:00:00Z', isOpen: true }, 'conflict'],
+        ['zero-length stored + longer', { started_at: '2026-11-12T09:00:00Z', ended_at: '2026-11-12T09:00:00Z', is_open: 0 }, { endedAt: '2026-11-12T09:03:47Z', isOpen: false }, 'update'],
     ])('%s â†’ %s', (_label, existing, incoming, expected) => {
         expect(mergeDecision(existing, incoming)).toBe(expected);
     });

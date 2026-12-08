@@ -234,11 +234,14 @@ function parseAmsCsv(input, { timeZone = 'Pacific/Auckland' } = {}) {
     const members = [];
     const unknownStatuses = new Set();
     let gaps = 0;
+    let repeated = 0;
     for (const [employeeNumber, list] of byMember) {
         list.sort((a, b) => a.from - b.from || a.to - b.to || a.rowNo - b.rowNo);
         const last = list[list.length - 1];
         members.push({ employeeNumber, firstName: last.firstName, lastName: last.lastName, rowCount: list.length });
-        const keys = new Set();
+        // AMS sometimes writes a zero-length row followed by the real row with the same
+        // status at the same second — the longer one is kept.
+        const keys = new Map();
         list.forEach((r, idx) => {
             const isFirst = idx === 0;
             const isLast = idx === list.length - 1;
@@ -252,12 +255,7 @@ function parseAmsCsv(input, { timeZone = 'Pacific/Auckland' } = {}) {
             const group = statusGroup(r.status, r.reason);
             if (group === 'other') unknownStatuses.add(r.status);
             const key = `${start}|${r.status.toLowerCase()}`;
-            if (keys.has(key)) {
-                warn(`Row ${r.rowNo}: duplicate status change for employee ${employeeNumber}, row skipped.`);
-                return;
-            }
-            keys.add(key);
-            events.push({
+            const event = {
                 employeeNumber, firstName: r.firstName, lastName: r.lastName, brigade,
                 status: r.status, statusGroup: group, reason: r.reason, updatedBy: r.updatedBy,
                 isSystem: SYSTEM_ACTORS.has(String(r.updatedBy || '').toLowerCase()),
@@ -265,9 +263,18 @@ function parseAmsCsv(input, { timeZone = 'Pacific/Auckland' } = {}) {
                 isOpen: isLast && r.to === windowEnd,
                 startClipped,
                 clippedFrom: startClipped ? toIso(r.from) : null,
-            });
+            };
+            if (keys.has(key)) {
+                const kept = keys.get(key);
+                if (r.to > Date.parse(kept.endedAt)) Object.assign(kept, { endedAt: event.endedAt, isOpen: event.isOpen, updatedBy: event.updatedBy, isSystem: event.isSystem, reason: event.reason });
+                repeated++;
+                return;
+            }
+            keys.set(key, event);
+            events.push(event);
         });
     }
+    if (repeated) warn(`${repeated} row(s) repeat a status that starts at the same second (e.g. a zero-length row before the real one): the longest of each was kept.`);
     if (gaps) warn(`${gaps} row(s) do not start where the member's previous row ended (gap or overlap in the AMS data).`);
     if (unknownStatuses.size) warn(`Unknown status value(s) stored as "other": ${[...unknownStatuses].join(', ')}.`);
     if (suppressed) warnings.push(`…and ${suppressed} more warning(s).`);

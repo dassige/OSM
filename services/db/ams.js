@@ -18,6 +18,8 @@ const { initDB } = require('./connection');
  */
 function mergeDecision(existing, incoming) {
     if (!existing) return 'insert';
+    // A stored zero-length status (AMS repeat artefact) is replaced by a longer one.
+    if (existing.started_at && existing.ended_at === existing.started_at && incoming.endedAt > existing.ended_at) return 'update';
     const storedOpen = !!existing.is_open;
     if (storedOpen) {
         if (!incoming.isOpen) return incoming.endedAt >= existing.ended_at ? 'update' : 'conflict';

@@ -111,6 +111,23 @@ describe('parseAmsCsv — start times', () => {
     });
 });
 
+describe('parseAmsCsv — repeated rows', () => {
+    it('keeps the longest of rows with the same status starting at the same second', () => {
+        const csv = ['Brigade: A', 'Start Date: 01/11/2026 12:00 AM', 'End Date: 01/11/2026 11:59 PM', '', HEADER,
+            'A,Jo,Bloggs,1,01/11/2026 00:00:00,01/11/2026 14:17:10,Available,Status override,Jo Bloggs,30/10/2026 09:00:00," ",',
+            'A,Jo,Bloggs,1,01/11/2026 14:17:10,01/11/2026 14:17:10,Responding to brigade,On incident,Jo Bloggs,01/11/2026 14:17:10," ",',
+            'A,Jo,Bloggs,1,01/11/2026 14:17:10,01/11/2026 14:17:10,Arrived at brigade,On incident,Jo Bloggs,01/11/2026 14:17:10," ",',
+            'A,Jo,Bloggs,1,01/11/2026 14:17:10,01/11/2026 14:20:57,Responding to brigade,On incident,Jo Bloggs,01/11/2026 14:17:10," ",',
+            'A,Jo,Bloggs,1,01/11/2026 14:20:57,01/11/2026 23:59:00,Available,Status override,Threshold Worker,01/11/2026 14:20:57," ",'].join('\n');
+        const r = parseAmsCsv(csv, { timeZone: TZ });
+        const responding = r.events.filter((e) => e.status === 'Responding to brigade');
+        expect(responding).toHaveLength(1);
+        expect(responding[0].endedAt).toBe('2026-11-01T01:20:57Z');
+        expect(r.events).toHaveLength(4);
+        expect(r.warnings.join(' ')).toMatch(/1 row\(s\) repeat a status/);
+    });
+});
+
 describe('parseAmsCsv — validation', () => {
     it('rejects a file without the AMS header row', () => {
         expect(() => parseAmsCsv('name,email\nx,y')).toThrow(AmsFileError);

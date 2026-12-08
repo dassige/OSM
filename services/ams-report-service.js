@@ -383,6 +383,8 @@ async function getAmsTurnoutReport(params) {
         const responders = new Map();
         for (const e of c.events) {
             const r = responders.get(e.emp) || { responding: null, arrived: null };
+            responders.set(e.emp, r);
+            if (e.end === e.start) continue;   // zero-length AMS artefact: counts as a turnout, not as a time
             if (isResponding(e.status) && (r.responding === null || e.start < r.responding)) r.responding = e.start;
             if (isArrived(e.status) && (r.arrived === null || e.start < r.arrived)) r.arrived = e.start;
             responders.set(e.emp, r);
