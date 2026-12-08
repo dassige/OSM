@@ -78,6 +78,22 @@ test.describe('Smoke — authenticated pages', () => {
     expect(errors, `JS errors on the AMS tab:\n${errors.join('\n')}`).toEqual([]);
   });
 
+  test('System Tools — AMS tab shows the data loaded from / up to dates', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    await page.route('**/api/ams/summary', (route) => route.fulfill({ json: {
+      brigade: 'Testville', eventCount: 10, personCount: 2, linkedCount: 2, importCount: 1,
+      lastImportAt: '2026-12-01 09:00:00', firstStart: '2025-10-13T09:49:27Z', lastEnd: '2026-11-30T10:59:00Z',
+      latestDataEnd: '2026-11-30T10:59:00Z', lastChangeAt: '2026-11-30T09:00:00Z',
+      coverage: [{ start: '2025-12-31T11:00:00Z', end: '2026-11-30T10:59:00Z' }],
+    } }));
+    await loadPage(page, '/system-tools.html');
+    await page.click('.st-tab-btn[data-tab="ams"]');
+    await expect(page.locator('#amsNextDownload')).toContainText('loaded from 1 Jan 2026');
+    await expect(page.locator('#amsNextDownload')).toContainText('up to 30 Nov 2026');
+    await expect(page.locator('#amsSummary')).toContainText('Data loaded from');
+    expect(errors, `JS errors on the AMS tab:\n${errors.join('\n')}`).toEqual([]);
+  });
+
   // AMS reports use select/date parameters and inline SVG charts rendered client-side.
   test('Reports — AMS reports run without JS errors', async ({ page }) => {
     const errors = attachErrorListeners(page);
@@ -85,10 +101,40 @@ test.describe('Smoke — authenticated pages', () => {
     for (const key of ['ams-availability', 'ams-crew-cover', 'ams-turnouts']) {
       await page.selectOption('#reportSelect', key);
       await expect(page.locator('#param_from')).toBeAttached();
+      await expect(page.locator('#rptDataNote')).toContainText('AMS data stored');
       await page.evaluate(() => runReport());
       await expect(page.locator('#reportPanel .rpt-header')).toBeVisible({ timeout: 10000 });
       await expect(page.locator('#reportPanel')).toContainText('Duty time only');
     }
+    // PDF file names carry the date range, grouping and order the report was run with
+    const names = await page.evaluate(() => {
+      const range = { from: '2026-01-01', to: '2026-11-30' };
+      const R = window.ReportRegistry;
+      return [
+        R['ams-availability'].pdfFileName({ ...range, groupBy: 'week', sort: 'available' }),
+        R['ams-crew-cover'].pdfFileName({ ...range, groupBy: 'month', minCrew: '8' }),
+        R['ams-turnouts'].pdfFileName({ ...range, sort: 'turnouts' }),
+      ];
+    });
+    // Data range note: first/last day of the imported periods (local time), with any gaps
+    const note = await page.evaluate(async () => {
+      const realFetch = window.fetch;
+      window.fetch = async () => new Response(JSON.stringify({ coverage: [
+        { start: '2025-12-31T11:00:00Z', end: '2026-06-30T11:59:00Z' },
+        { start: '2026-07-14T12:00:00Z', end: '2026-11-30T10:59:00Z' },
+      ] }), { status: 200 });
+      try {
+        return (await window.AmsReport.dataRangeNote({ locale: 'en-NZ', timezone: 'Pacific/Auckland' })).replace(/<[^>]+>/g, '');
+      } finally {
+        window.fetch = realFetch;
+      }
+    });
+    expect(note).toBe('AMS data stored: 1 Jan 2026 – 30 Nov 2026 (1 gap with no data: 30 Jun 2026 – 15 Jul 2026)');
+    expect(names).toEqual([
+      'AMS-Availability_2026-01-01_to_2026-11-30_weekly_by-availability.pdf',
+      'AMS-Crew-Cover_2026-01-01_to_2026-11-30_monthly_min-crew-8.pdf',
+      'AMS-Turnouts_2026-01-01_to_2026-11-30_by-turnouts.pdf',
+    ]);
     expect(errors, `JS errors on AMS reports:\n${errors.join('\n')}`).toEqual([]);
   });
 });

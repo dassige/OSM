@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.2] - 2026/12/09
+
+- feat: AMS report PDF names, data range note, "data loaded from" date
+
+PDF file names
+- Reports can define pdfFileName(params). The Reports page builds the
+  PDF download name from the parameter values the report was last run
+  with, so editing a field afterwards does not change the name.
+- AMS reports use name, date range, grouping and order, e.g.
+  AMS-Availability_2026-01-01_to_2026-11-30_monthly_by-availability.pdf
+  AMS-Crew-Cover_2026-01-01_to_2026-11-30_weekly_min-crew-8.pdf
+  AMS-Turnouts_2026-09-01_to_2026-11-30_by-turnouts.pdf
+- Other reports keep Report-<key>.pdf. Characters not allowed in file
+  names are replaced.
+
+AMS data range in report descriptions
+- Reports can define describeData(uiConfig), which returns HTML shown
+  under the description when the report is selected.
+- The AMS reports show "AMS data stored: <first> – <last>" from the
+  imported report periods, list any gaps between imports, or say
+  "none yet".
+
+System Tools -> AMS Availability
+- "Data loaded from" is now shown next to "Data loaded up to", above
+  the upload box and in Stored Data.
+- "From" is the start of the earliest imported file, not the earliest
+  status (which can start long before it).
+
+Docs and tests
+- help.js, CLAUDE.md (new report registry hooks), UAT plan (.md and
+  .csv: T11-18, T11-23, T17-37).
+- Playwright: checks the PDF file names, the data range note (with a
+  gap) and the from/up to dates, using stubbed data.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.1] - 2026/12/09
 
 - feat: AMS availability reports (duty time only) + import start-time fix

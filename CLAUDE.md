@@ -1743,6 +1743,8 @@ No `hasRole()` guard is needed — the route relies on `globalAuthGuard` in `ser
 - Use `locale` from `uiConfig.locale` (default `'en-NZ'`) when formatting dates: `new Date(dateStr).toLocaleDateString(locale)`.
 - Never hardcode colours — use inline `color:green` / `color:#dc3545` for status indicators, not CSS variables (these must survive PDF export).
 - For non-paginated reports, set `paginate: false` and omit `getItems`, `renderHeader`, `renderItems` — put everything in `render`.
+- Optional `describeData(uiConfig)` returns (or resolves to) HTML shown under the description when the report is selected — e.g. the date range of the available data.
+- Optional `pdfFileName(params)` returns the PDF download name from the parameter values the report was run with (default `Report-<key>.pdf`).
 - `params[].type` may be `number`, `text`, `date` (custom date picker attached automatically) or `select` (with `options: [{ value, label }]`); `default` may be a function (e.g. today's date). Each param can carry a `title` tooltip.
 - Charts in reports must be inline SVG built in `render()` (see `public/reports/ams-common.js`) — the PDF export sanitises the HTML, so canvas/JS chart libraries do not survive.
 

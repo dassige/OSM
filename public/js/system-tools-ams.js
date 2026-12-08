@@ -192,6 +192,7 @@
         <span class="ds-label">Status changes</span><span>${summary.eventCount.toLocaleString(locale())}</span>
         <span class="ds-label">People</span><span>${summary.personCount} — ${summary.linkedCount} linked to members${unlinked
           ? ` <span class="ams-badge ams-unlinked" title="Set their employee number in Manage Members">${unlinked} not linked</span>` : ''}</span>
+        <span class="ds-label">Data loaded from</span><span><strong>${dateTime(firstDataStart())}</strong></span>
         <span class="ds-label">Data loaded up to</span><span><strong>${dateTime(summary.latestDataEnd)}</strong></span>
         <span class="ds-label">Latest status change</span><span>${dateTime(summary.lastChangeAt)}</span>
         <span class="ds-label">Imports</span><span>${summary.importCount} (last ${importedAt(summary.lastImportAt)})</span>
@@ -200,13 +201,16 @@
   }
 
   /** "Start the next download from …" hint above the upload box. */
+  /** Start of the earliest imported report period (not the earliest status, which can begin long before). */
+  const firstDataStart = () => (summary && summary.coverage && summary.coverage.length ? summary.coverage[0].start : null);
+
   function renderNextDownload() {
     const box = $('amsNextDownload');
     if (!summary || !summary.latestDataEnd) {
       box.style.display = 'none';
       return;
     }
-    box.innerHTML = `Data is loaded up to <strong>${dateTime(summary.latestDataEnd)}</strong>. Start the next AMS download from
+    box.innerHTML = `Data is loaded from <strong>${dateTime(firstDataStart())}</strong> up to <strong>${dateTime(summary.latestDataEnd)}</strong>. Start the next AMS download from
       <strong>${dateOnly(summary.latestDataEnd)}</strong> — overlapping the previous report is fine, nothing is stored twice.`;
     box.style.display = 'block';
   }

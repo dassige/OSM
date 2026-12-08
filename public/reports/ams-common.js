@@ -217,9 +217,42 @@
         ];
     }
 
+    /**
+     * PDF file name from the parameters a report was run with, e.g.
+     * AMS-Availability_2026-01-01_to_2026-11-30_monthly_by-availability.pdf
+     * parts: extra name parts in order (already formatted), empty ones skipped.
+     */
+    const GROUP_LABELS = { month: 'monthly', week: 'weekly' };
+    const SORT_LABELS = { name: 'by-name', available: 'by-availability', turnouts: 'by-turnouts' };
+    function pdfFileName(base, params, parts) {
+        const range = params.from || params.to ? `${params.from || 'start'}_to_${params.to || 'end'}` : '';
+        return [base, range, ...(parts || [])].filter(Boolean).join('_') + '.pdf';
+    }
+    const groupPart = (params) => GROUP_LABELS[params.groupBy] || '';
+    const sortPart = (params) => SORT_LABELS[params.sort] || '';
+
+    /** Description note: first and last date of the imported AMS data (from the import periods). */
+    async function dataRangeNote(ui) {
+        const res = await fetch('/api/ams/summary');
+        if (!res.ok) return '';
+        const s = await res.json();
+        if (!s.coverage || !s.coverage.length) {
+            return '<strong>AMS data stored:</strong> none yet — import AMS reports in System Tools → AMS Availability.';
+        }
+        const day = (iso) => esc(new Date(iso).toLocaleDateString(locale(ui), { timeZone: tz(ui), day: 'numeric', month: 'short', year: 'numeric' }));
+        const first = s.coverage[0].start;
+        const last = s.coverage[s.coverage.length - 1].end;
+        const gaps = s.coverage.length - 1;
+        return `<strong>AMS data stored:</strong> ${day(first)} – ${day(last)}${gaps
+            ? ` <span style="color:var(--text-muted);">(${gaps} gap${gaps === 1 ? '' : 's'} with no data: ${s.coverage.slice(0, -1)
+                .map((c, i) => `${day(c.end)} – ${day(s.coverage[i + 1].start)}`).join(', ')})</span>`
+            : ''}`;
+    }
+
     window.AmsReport = {
         COLORS, esc, fmtDay, fmtDateTime, periodLabel, periodTitle, hours, pct, duration, personName, pctCellStyle,
         header, legend, refLegend, chartBlock, stackedBars, columns, bars, chunk, emptyState, rangeParams,
+        pdfFileName, groupPart, sortPart, dataRangeNote,
         DUTY_NOTE: 'Only duty time is counted: weekdays from 17:30 to 06:30 the next morning, all weekend and all public holidays. AMS statuses recorded outside duty time (weekdays 06:30–17:30, except public holidays) are not considered.',
     };
 })();

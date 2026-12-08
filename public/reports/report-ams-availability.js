@@ -17,6 +17,8 @@
                 options: [{ value: 'name', label: 'Member name' }, { value: 'available', label: 'Most available first' }], title: 'Order of the members' },
         ],
         paginate: false,
+        describeData: (ui) => A().dataRangeNote(ui),
+        pdfFileName: (p) => A().pdfFileName('AMS-Availability', p, [A().groupPart(p), A().sortPart(p)]),
 
         render: function (data, ui) {
             const R = A();

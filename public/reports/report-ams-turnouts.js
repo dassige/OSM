@@ -16,6 +16,8 @@
                 options: [{ value: 'name', label: 'Member name' }, { value: 'turnouts', label: 'Most turnouts first' }], title: 'Order of the members' },
         ],
         paginate: false,
+        describeData: (ui) => A().dataRangeNote(ui),
+        pdfFileName: (p) => A().pdfFileName('AMS-Turnouts', p, [A().sortPart(p)]),
 
         render: function (data, ui) {
             const R = A();

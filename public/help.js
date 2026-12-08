@@ -372,7 +372,7 @@ const helpContent = {
             <h3>AMS Availability tab</h3>
             <p>Stores the brigade's availability history from the FENZ AMS app, for the AMS Availability reports.</p>
             <ul>
-                <li><strong>Data loaded up to:</strong> shown above the upload box and in Stored Data — start the next AMS download from that date (an overlap is fine).</li>
+                <li><strong>Data loaded from / up to:</strong> shown above the upload box and in Stored Data — start the next AMS download from the "up to" date (an overlap is fine).</li>
                 <li><strong>Import:</strong> download the <em>Availability Detail Report</em> CSV from AMS and import it here. Reports can overlap — status changes already stored are not duplicated, and statuses still current at the end of an older report are closed by the newer one. Importing the exact same file twice changes nothing.</li>
                 <li><strong>Conflicts:</strong> when two reports disagree about when a status ended, the stored value is kept and the import result lists the conflict.</li>
                 <li><strong>Periods covered:</strong> only the periods of the imported reports have data. Import reports back-to-back to avoid gaps.</li>
@@ -513,12 +513,13 @@ const helpContent = {
             </ul>
 
             <h3>AMS Availability Reports</h3>
-            <p>Built from the AMS data imported in System Tools → AMS Availability. Every report has a <strong>From / To</strong> date range and ends with a chart. <strong>Only duty time is counted</strong>: weekdays 17:30–06:30, all weekend and all public holidays — AMS statuses outside duty time are not considered. Status changes shorter than 60 seconds are ignored.</p>
+            <p>Built from the AMS data imported in System Tools → AMS Availability. Every report has a <strong>From / To</strong> date range and ends with a chart. When you select one, the description shows the first and last day of the AMS data stored, so you know which range has data. <strong>Only duty time is counted</strong>: weekdays 17:30–06:30, all weekend and all public holidays — AMS statuses outside duty time are not considered. Status changes shorter than 60 seconds are ignored.</p>
             <ul>
                 <li><strong>Availability by Member:</strong> % of duty time each member was available, per month or week, ordered by name or most available, with hours per status. Time responding to or at an incident counts as available; Standby is shown separately.</li>
                 <li><strong>Crew Cover:</strong> how many members were available at the same time — average crew, share of duty time with at least the <em>Minimum crew</em>, a day-and-hour heatmap and the longest stretches below the minimum.</li>
                 <li><strong>Incident Turnouts:</strong> callouts during duty time worked out from the incident statuses, with turnouts, share of callouts and average time from responding to arriving per member.</li>
                 <li>Periods without imported AMS data show as <em>no data</em>, never as unavailable.</li>
+                <li><strong>PDF file name</strong> includes the report, date range, grouping and order the report was run with — e.g. <code>AMS-Availability_2026-01-01_to_2026-11-30_monthly_by-availability.pdf</code>.</li>
             </ul>
 
             <h3>Export Options</h3>

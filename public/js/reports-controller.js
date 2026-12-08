@@ -13,6 +13,7 @@ let userPrefs = {};
 let currentReportData = null;
 let currentPage = 1;
 let currentPageSize = 25;
+let lastRunParams = {}; // parameter values the shown report was run with (used for the PDF file name)
 
 async function initReports() {
   try {
@@ -61,9 +62,27 @@ function loadReportDescription() {
             </div>`;
   }
 
+  const oldNote = document.getElementById("rptDataNote");
+  if (oldNote) oldNote.remove();
+
   if (report) {
     descTitle.textContent = report.title;
     descBody.textContent = report.description;
+
+    // Optional: a report can add a live note about its data (e.g. the AMS data range)
+    if (typeof report.describeData === "function") {
+      Promise.resolve(report.describeData(appConfig))
+        .then((html) => {
+          if (!html || reportSelect.value !== key) return; // another report was chosen meanwhile
+          const note = document.createElement("div");
+          note.id = "rptDataNote";
+          note.style.marginTop = "8px";
+          note.style.fontSize = "13px";
+          note.innerHTML = html;
+          descBody.insertAdjacentElement("afterend", note);
+        })
+        .catch(() => {});
+    }
 
     // Render new parameters if the report has them
     if (report.params && report.params.length > 0) {
@@ -147,6 +166,7 @@ async function runReport() {
   // [NEW] Gather Parameters
   const reportDef = registry[key];
   const queryParams = new URLSearchParams();
+  lastRunParams = {};
 
   if (reportDef.params) {
     for (const p of reportDef.params) {
@@ -154,6 +174,7 @@ async function runReport() {
       if (input) {
         const val = input.value;
         queryParams.append(p.key, val); // Add to URL query
+        lastRunParams[p.key] = val;
 
         // Save to Preferences immediately (Fire and Forget)
         if (p.prefKey) {
@@ -267,6 +288,15 @@ async function downloadPdf() {
     if (window.showToast) showToast("Please run a report first.", "warning");
     return;
   }
+  // A report may build its own file name from the parameters it was run with
+  // (e.g. AMS reports: name_from_to_grouping_order.pdf); otherwise Report-<key>.pdf.
+  let fileName = `Report-${key}.pdf`;
+  if (reportDef && typeof reportDef.pdfFileName === "function") {
+    try {
+      fileName = reportDef.pdfFileName(lastRunParams) || fileName;
+    } catch (e) { /* keep the default name */ }
+  }
+  fileName = fileName.replace(/[\\/:*?"<>|]+/g, "-");
   const btn = document.querySelector('button[onclick="downloadPdf()"]');
   const origText = btn.textContent;
   btn.textContent = "Generating...";
@@ -293,14 +323,14 @@ async function downloadPdf() {
     const res = await fetch("/api/reports/pdf", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ html: fullHtml, title: reportSelect.value }),
+      body: JSON.stringify({ html: fullHtml, title: fileName.replace(/\.pdf$/, "") }),
     });
     if (!res.ok) throw new Error("Server failed to generate PDF");
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Report-${reportSelect.value}.pdf`;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     window.URL.revokeObjectURL(url);

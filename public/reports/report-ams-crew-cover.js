@@ -17,6 +17,8 @@
             { key: 'minCrew', label: 'Minimum crew', type: 'number', default: 4, prefKey: 'rpt_amscrew_min', title: 'Number of available members needed to turn out' },
         ],
         paginate: false,
+        describeData: (ui) => A().dataRangeNote(ui),
+        pdfFileName: (p) => A().pdfFileName('AMS-Crew-Cover', p, [A().groupPart(p), p.minCrew ? `min-crew-${p.minCrew}` : '']),
 
         render: function (data, ui) {
             const R = A();
