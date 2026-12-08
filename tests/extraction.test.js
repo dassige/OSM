@@ -49,6 +49,7 @@ jest.mock('../services/pdf-report-service', () => {
         snapshotEventPayload: actual.snapshotEventPayload,
         ingestReport: jest.fn(),
         syncFromSource: jest.fn(),
+        refreshCurrentSnapshot: jest.fn().mockResolvedValue({ status: 'current' }),
         getLastSync: jest.fn(() => ({ at: null, source: null, status: null, message: null, snapshotId: null })),
     };
 });

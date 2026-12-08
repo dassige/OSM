@@ -810,6 +810,7 @@ const helpContent = {
                 <li><strong>Out of date</strong> appears when the report is older than the configured number of days — upload a newer one.</li>
                 <li>The report lists only skills that are lapsed or expire within six months, by month. A skill not in the report is current for more than six months.</li>
                 <li><strong>Automatic pickup</strong> shows where new reports are collected from, if anywhere. <strong>Check Source Now</strong> looks for a new one immediately.</li>
+                <li>A name cut in two by a page break in the PDF is joined back automatically; the report's warnings say which names were joined.</li>
             </ul>
             <h3>Member Name Matching</h3>
             <ul>

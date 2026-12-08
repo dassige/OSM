@@ -1037,6 +1037,8 @@ Skill expiry data can come from the **Skills Expiring in the Next Six Months** P
 | T31-35 | Damaged or password-protected PDF | Upload a PDF that has been cut short (e.g. the first half of the file only), then a password-protected PDF. | Each is refused with an error starting "Not a readable skills report"; the current report, history and dashboard are unchanged. |
 | T31-36 | Switching back to the OI dashboard plugin | On TST set `EXTRACTION_PLUGIN=html-scraper` and restart. Open the Dashboard, **Skills Data Source**, the **Compliance Matrix** and **Manage Members**. Then set `EXTRACTION_PLUGIN=pdf-report` again and restart. | With html-scraper: no "Report created" label and no unmatched banner, dates are exact, the matrix shows "·" for missing skills, Skills Data Source shows the blue note that the PDF plugin is not active, and members keep their full first names. Back on pdf-report, everything from T31 works again with the same history and matches. |
 | T31-37 | Read-only API smoke checks | Run the Newman smoke collection against the server (`npm run test:api` with the environment's base URL and an admin API key). | The **Skills Data Source** requests (status, report list, member name matches) all pass: status 200, response under 5 s, valid JSON. |
+| T31-38 | Name cut by a page break | Upload a report in which a long name is split across a page break in the same skill and month column (e.g. the first name at the bottom of one page and the surname at the top of the next). | The name appears once, whole, in Member Name Matching (no separate first-name and surname entries). The report's warnings say the two parts were joined. Names shown in red in the Lapsed column produce no colour warning. |
+| T31-39 | Current report re-parsed after an upgrade | On an environment whose current report was imported before this version (showing split names), deploy the new version and open Skills Data Source. | Member Name Matching shows the joined name with no Not found entries for its parts, without uploading the report again. The event log has "Skills Report Re-parsed" (actor System) with the record and member counts before and after. |
 
 ---
 
@@ -1089,7 +1091,7 @@ After completing the full UAT run, verify the Event Log (`event-log.html`) conta
 | `User Mgmt` | User Created, Updated, Deleted, Password Reset |
 | `Security` | Account Unblocked (if T14-08 was run) |
 | `API Keys` | Key Created, Key Toggled, Key Deleted, API Call Log Purged |
-| `System` | Database Restored (if T23-05 or T23-06 was run), Events Pruned, Skills Report Uploaded, Skills Report Imported, Skills Report Rejected, Skills Report Deleted |
+| `System` | Database Restored (if T23-05 or T23-06 was run), Events Pruned, Skills Report Uploaded, Skills Report Imported, Skills Report Rejected, Skills Report Deleted, Skills Report Re-parsed |
 | `WhatsApp` | Client Connected, Client Disconnected |
 | `Knowledge Base` | Category Created, Category Updated, Category Deleted, Document Uploaded, Document Updated, Document Toggled, Document Deleted |
 | `Quiz` | Quiz Game Created, Quiz Game Updated, Quiz Game Toggled, Quiz Game Deleted, Quiz Session Started, Quiz Session Archived, Quiz Session Unarchived, Quiz Session Deleted, Quiz Submitted & Scored, Quiz Team Session Created, Quiz Team Session Archived, Quiz Team Session Unarchived, Quiz Team Session Deleted, Quiz Team Submitted & Scored |

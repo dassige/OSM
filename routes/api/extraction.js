@@ -59,6 +59,7 @@ function daysBetween(fromIso, toIso) {
 router.get('/status', hasRole('admin'), async (req, res) => {
     try {
         const { source, localPath, gcsBucket, gcsObject, maxSizeMb, staleWarnDays } = config.pdfReport;
+        await pdfReportService.refreshCurrentSnapshot();   // re-parse if read by an older parser
         const latest = await db.getLatestExtractionSnapshot();
         const ageDays = latest ? daysBetween(latest.report_created_date, todayInTimezone()) : null;
         res.json({
@@ -202,6 +203,7 @@ const memberSummary = (m) => ({
 // GET /api/extraction/name-matches — how each name in the current report is matched
 router.get('/name-matches', hasRole('admin'), async (req, res) => {
     try {
+        await pdfReportService.refreshCurrentSnapshot();
         const latest = await db.getLatestExtractionRecords();
         if (!latest) return res.json([]);
         const counts = new Map();

@@ -2,6 +2,58 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.5] - 2026/12/09
+
+- fix: skills PDF parser joins names split across a page break
+
+In the 8 Dec 2026 "Skills Expiring in the Next Six Months" report, the
+name "Matthew Walkinshaw" (Personal protective clothing, Jan column)
+was cut by the page break: "Matthew" was the last line of page 6 and
+"Walkinshaw" the first line of page 7. The parser only merged wrapped
+lines within one page, so it produced two unmatched names.
+
+Parser (services/plugins/pdf/grid-parser.js)
+- A column's last line on one page and the same column's first line on
+  the next page are joined when:
+  - the skill and the text colour are the same, and
+  - one part is a single word, or the joined name appears whole
+    elsewhere in the report.
+- Two full names that happen to sit either side of a page break stay
+  separate.
+- Each join is listed in the report warnings; any remaining one-word
+  name is flagged as possibly part of a name.
+- Red (#ff0000) names in the Lapsed column are expected (newer reports
+  print lapsed names in red); red elsewhere still warns.
+
+Re-parsing stored reports
+- Migration 032: extraction_snapshots.parser_version (existing rows =
+  1).
+- pdf-report-service: PARSER_VERSION = 2, stored with each new
+  snapshot. refreshCurrentSnapshot() re-parses the current snapshot
+  from its stored PDF when it was read by an older parser, updates the
+  records and counts, clears the extraction cache and logs "Skills
+  Report Re-parsed" (System, with before/after counts).
+  - Concurrent callers share one run.
+  - On failure the old records are kept and the version is recorded,
+    so it is not retried.
+- Called before the current records are read: the pdf-report plugin's
+  extract, GET /api/extraction/status and GET
+  /api/extraction/name-matches. Existing environments pick up the fix
+  without re-uploading the report.
+- db/extraction-snapshots: parser_version in summaries,
+  updateExtractionSnapshotParse(), setExtractionSnapshotParserVersion().
+
+Docs and tests
+- README, help.js (Skills Data Source), UAT plan (.md and .csv:
+  T31-38, T31-39, Appendix B event).
+- Jest:
+  - page-break join, full names kept apart, join confirmed by a whole
+    name, no join across columns, red Lapsed names;
+  - refreshCurrentSnapshot: re-parsed, current, failed, concurrent;
+  - DB parser_version and update.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.4] - 2026/12/09
 
 - feat: export/import a single member as JSON in the member dialog

@@ -28,6 +28,9 @@ jest.mock('../services/db', () => ({
     createExtractionSnapshot: jest.fn(),
     pruneExtractionSnapshots: jest.fn(),
     getLatestExtractionRecords: jest.fn(),
+    getExtractionSnapshotFile: jest.fn(),
+    updateExtractionSnapshotParse: jest.fn().mockResolvedValue(),
+    setExtractionSnapshotParserVersion: jest.fn().mockResolvedValue(),
     // member-name-resolver (called by the plugin's extract)
     getMembers: jest.fn().mockResolvedValue([]),
     getMemberSourceAliases: jest.fn().mockResolvedValue([]),
@@ -38,6 +41,7 @@ jest.mock('../services/db', () => ({
 }));
 // pdfjs-dist is ESM-only — the loader is mocked and fed the anonymised fixture pages.
 jest.mock('../services/plugins/pdf/pdf-text', () => ({ extractTextItems: jest.fn() }));
+jest.mock('../services/extraction-engine', () => ({ clearCache: jest.fn() }));
 jest.mock('@google-cloud/storage', () => {
     const file = { getMetadata: jest.fn(), download: jest.fn() };
     return { Storage: jest.fn(() => ({ bucket: jest.fn(() => ({ file: jest.fn(() => file) })) })), __file: file };
@@ -164,7 +168,7 @@ describe('ingestReport', () => {
             plugin: 'pdf-report', source: 'upload', sourceRef: null, fileName: 'report.pdf',
             fileHash: sha256(buffer), fileSize: buffer.length, fileData: buffer,
             reportCreatedDate: '2026-10-05', recordCount: 249, memberCount: 15, skillCount: 32,
-            warnings: [], createdBy: 'Admin',
+            warnings: [], createdBy: 'Admin', parserVersion: service.PARSER_VERSION,
         });
         expect(saved.records).toHaveLength(249);
         expect(db.pruneExtractionSnapshots).toHaveBeenCalledWith(service.SNAPSHOT_RETENTION);
@@ -329,6 +333,52 @@ describe('syncFromSource', () => {
 });
 
 // ── pdf-report plugin ───────────────────────────────────────────────────────
+
+describe('refreshCurrentSnapshot', () => {
+    const extractionEngine = require('../services/extraction-engine');
+
+    it('re-parses the current report when it was read by an older parser', async () => {
+        db.getLatestExtractionSnapshot.mockResolvedValue(snapshotRow({ parser_version: 1, record_count: 250, member_count: 16 }));
+        db.getExtractionSnapshotFile.mockResolvedValue({ fileName: 'report.pdf', buffer: pdf('stored') });
+
+        const result = await service.refreshCurrentSnapshot();
+
+        expect(result).toEqual({ status: 'reparsed', snapshotId: 11 });
+        expect(db.updateExtractionSnapshotParse).toHaveBeenCalledWith(11, expect.objectContaining({
+            recordCount: 249, memberCount: 15, skillCount: 32, parserVersion: service.PARSER_VERSION,
+        }));
+        expect(extractionEngine.clearCache).toHaveBeenCalled();
+        expect(db.logEvent).toHaveBeenCalledWith('System', 'System', 'Skills Report Re-parsed', expect.objectContaining({
+            snapshotId: 11, recordCountBefore: 250, recordCount: 249, memberCountBefore: 16, memberCount: 15,
+        }));
+    });
+
+    it('does nothing when the current report is up to date or there is none', async () => {
+        db.getLatestExtractionSnapshot.mockResolvedValue(snapshotRow({ parser_version: service.PARSER_VERSION }));
+        expect(await service.refreshCurrentSnapshot()).toEqual({ status: 'current', snapshotId: 11 });
+        db.getLatestExtractionSnapshot.mockResolvedValue(null);
+        expect(await service.refreshCurrentSnapshot()).toEqual({ status: 'none' });
+        expect(db.getExtractionSnapshotFile).not.toHaveBeenCalled();
+        expect(db.updateExtractionSnapshotParse).not.toHaveBeenCalled();
+    });
+
+    it('keeps the old records when the new parser rejects the stored file, and does not retry', async () => {
+        db.getLatestExtractionSnapshot.mockResolvedValue(snapshotRow({ parser_version: 1 }));
+        db.getExtractionSnapshotFile.mockResolvedValue({ fileName: 'report.pdf', buffer: Buffer.from('not a pdf') });
+
+        expect(await service.refreshCurrentSnapshot()).toEqual({ status: 'failed', snapshotId: 11 });
+        expect(db.updateExtractionSnapshotParse).not.toHaveBeenCalled();
+        expect(db.setExtractionSnapshotParserVersion).toHaveBeenCalledWith(11, service.PARSER_VERSION);
+    });
+
+    it('shares one run between concurrent callers', async () => {
+        db.getLatestExtractionSnapshot.mockResolvedValue(snapshotRow({ parser_version: 1 }));
+        db.getExtractionSnapshotFile.mockResolvedValue({ fileName: 'report.pdf', buffer: pdf('stored') });
+        const [a, b] = await Promise.all([service.refreshCurrentSnapshot(), service.refreshCurrentSnapshot()]);
+        expect(a).toBe(b);
+        expect(db.getExtractionSnapshotFile).toHaveBeenCalledTimes(1);
+    });
+});
 
 describe('pdf-report plugin', () => {
     it('declares its six-month, month-only coverage', () => {

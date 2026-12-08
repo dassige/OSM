@@ -23,6 +23,11 @@ const { parseGrid } = require('./plugins/pdf/grid-parser');
 const { parseFullName } = require('./plugins/name-parser');
 
 const PLUGIN_NAME = 'pdf-report';
+// Bump whenever grid-parser.js changes the records it produces: the current
+// snapshot is then parsed again from its stored PDF (refreshCurrentSnapshot).
+//   1 — original parser
+//   2 — names split across a page break are joined, red (lapsed) names expected
+const PARSER_VERSION = 2;
 const SNAPSHOT_RETENTION = 24;   // about two years of monthly reports
 const PDF_MAGIC = '%PDF-';
 const noop = () => {};
@@ -159,6 +164,7 @@ async function ingestReport(buffer, { source, sourceRef = null, fileName = null,
         warnings: parsed.warnings,
         records: parsed.records,
         createdBy: actor,
+        parserVersion: PARSER_VERSION,
     });
     const pruned = await db.pruneExtractionSnapshots(SNAPSHOT_RETENTION);
     const snapshot = await db.getExtractionSnapshotById(id);
@@ -168,6 +174,64 @@ async function ingestReport(buffer, { source, sourceRef = null, fileName = null,
         recordCount: parsed.records.length, warningCount: parsed.warnings.length, pruned,
     });
     return { status: 'imported', snapshot };
+}
+
+// ── Re-parse after a parser change ──────────────────────────────────────────
+
+let refreshing = null;
+
+/**
+ * Parse the current (newest) snapshot again from its stored PDF when it was read
+ * by an older parser version, so parser fixes apply without a re-upload.
+ * Concurrent callers share one run. Never throws: on failure the old records stay.
+ *
+ * @returns {Promise<{ status: 'current'|'reparsed'|'failed'|'none', snapshotId?: number }>}
+ */
+function refreshCurrentSnapshot({ log = noop } = {}) {
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
+        const latest = await db.getLatestExtractionSnapshot();
+        if (!latest) return { status: 'none' };
+        if (latest.plugin !== PLUGIN_NAME || (latest.parser_version || 1) >= PARSER_VERSION) {
+            return { status: 'current', snapshotId: latest.id };
+        }
+        const file = await db.getExtractionSnapshotFile(latest.id);
+        try {
+            const parsed = await parsePdfReport(file.buffer, { maxSizeMb: Number.MAX_SAFE_INTEGER, log });
+            const memberCount = new Set(parsed.records.map((r) => r.sourceName)).size;
+            await db.updateExtractionSnapshotParse(latest.id, {
+                recordCount: parsed.records.length,
+                memberCount,
+                skillCount: new Set(parsed.records.map((r) => r.skill)).size,
+                warnings: parsed.warnings,
+                records: parsed.records,
+                parserVersion: PARSER_VERSION,
+            });
+            require('./extraction-engine').clearCache();   // lazy: the engine loads this module's plugin
+            await db.logEvent('System', 'System', 'Skills Report Re-parsed', {
+                snapshotId: latest.id,
+                reportCreatedDate: latest.report_created_date,
+                parserVersion: PARSER_VERSION,
+                recordCountBefore: latest.record_count,
+                recordCount: parsed.records.length,
+                memberCountBefore: latest.member_count,
+                memberCount,
+            });
+            logger.info('[PDF Report] Current report re-parsed with a newer parser', {
+                snapshotId: latest.id, parserVersion: PARSER_VERSION, records: parsed.records.length, members: memberCount,
+            });
+            return { status: 'reparsed', snapshotId: latest.id };
+        } catch (e) {
+            // Keep the old records; record the version so it is not retried on every read.
+            await db.setExtractionSnapshotParserVersion(latest.id, PARSER_VERSION);
+            logger.warn('[PDF Report] Re-parsing the current report failed — old records kept', { snapshotId: latest.id, error: e.message });
+            return { status: 'failed', snapshotId: latest.id };
+        }
+    })().catch((e) => {
+        logger.error('[PDF Report] Re-parse check failed', { error: e.message });
+        return { status: 'failed' };
+    }).finally(() => { refreshing = null; });
+    return refreshing;
 }
 
 // ── Automatic pickup (gcs / local) ──────────────────────────────────────────
@@ -289,12 +353,14 @@ function getLastSync() {
 
 module.exports = {
     PLUGIN_NAME,
+    PARSER_VERSION,
     SNAPSHOT_RETENTION,
     ReportRejectedError,
     assertPdfBuffer,
     parsePdfReport,
     ingestReport,
     syncFromSource,
+    refreshCurrentSnapshot,
     getLastSync,
     snapshotEventPayload,
 };

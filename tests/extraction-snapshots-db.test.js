@@ -71,6 +71,19 @@ describe('extraction snapshots DB module', () => {
         expect(records).toEqual([{ name: 'Leia Organa', skill: 'C' }]);
     });
 
+    it('stores the parser version and replaces the parsed data after a re-parse', async () => {
+        expect((await snapshots.getExtractionSnapshotById(idA)).parser_version).toBe(1);   // default
+        await snapshots.updateExtractionSnapshotParse(idB, {
+            recordCount: 1, memberCount: 1, skillCount: 1, warnings: ['joined'],
+            records: [{ name: 'Leia Organa', skill: 'C', reparsed: true }], parserVersion: 2,
+        });
+        const { snapshot, records } = await snapshots.getLatestExtractionRecords();
+        expect(snapshot).toMatchObject({ id: idB, parser_version: 2, warnings: ['joined'], record_count: 1 });
+        expect(records[0].reparsed).toBe(true);
+        await snapshots.setExtractionSnapshotParserVersion(idA, 2);
+        expect((await snapshots.getExtractionSnapshotById(idA)).parser_version).toBe(2);
+    });
+
     it('round-trips the original PDF bytes', async () => {
         const file = await snapshots.getExtractionSnapshotFile(idA);
         expect(file.fileName).toBe('OSM-Status-6-months.pdf');

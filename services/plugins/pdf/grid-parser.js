@@ -9,6 +9,8 @@
 //                  the skill expires in — one name per line, long names/skills wrap
 //   footer       : "Created: D/M/YYYY" + confidentiality caution
 // A skill block that spans a page break repeats its skill name on the next page.
+// A long name can also be cut by the page break ("Matthew" at the bottom of one
+// page, "Walkinshaw" at the top of the next, same column) — see joinPageSplits().
 //
 // The report has no day and no year, so due dates are derived from the Created
 // date (agreed rules — see deriveDueDate()).  Orange names (#ff9900) are members
@@ -18,11 +20,40 @@
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const ORANGE = '#ff9900';
+const RED = '#ff0000';       // newer reports print names in the Lapsed column in red
 const NORMAL_TEXT_COLOURS = new Set(['#000000', ORANGE]);
 
 const ROW_TOLERANCE = 1.0;   // pt — items closer than this vertically sit on the same row
 const WRAP_GAP = 12.5;       // pt — wrapped lines are ~9.7pt apart; separate rows are ~15pt
 const BODY_MARGIN = 2.0;     // pt — gap kept clear of the header row and the footer
+
+const wordCount = (s) => s.trim().split(/\s+/).filter(Boolean).length;
+
+/**
+ * Join member names cut in two by a page break.  A candidate pair is the last
+ * line of a month column on one page and the first line of the same column on
+ * the next page, for the same skill and in the same colour.  The pair is joined
+ * when one part is a single word (a full name never is) or when the joined name
+ * appears whole elsewhere in the report.  Mutates `raw` (marks the second part
+ * `dropped`) and returns warnings describing each join.
+ */
+function joinPageSplits(raw, candidates) {
+    const involved = new Set(candidates.flatMap((c) => [c.tail, c.head]));
+    const wholeNames = new Set(raw.filter((r, i) => !involved.has(i)).map((r) => r.sourceName.toLowerCase()));
+    const warnings = [];
+    for (const { tail, head } of candidates) {
+        const a = raw[tail];
+        const b = raw[head];
+        if (a.dropped || b.dropped) continue;
+        const joined = `${a.sourceName} ${b.sourceName}`;
+        if (wordCount(a.sourceName) === 1 || wordCount(b.sourceName) === 1 || wholeNames.has(joined.toLowerCase())) {
+            warnings.push(`"${a.sourceName}" (page ${a.page}) and "${b.sourceName}" (page ${b.page}) under "${a.skill}" were joined into "${joined}" — a name split across the page break`);
+            a.sourceName = joined;
+            b.dropped = true;
+        }
+    }
+    return warnings;
+}
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const isoDate = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
@@ -156,6 +187,8 @@ function parseGrid(pages) {
     let skill = null;
     const raw = [];
     const warnings = [];
+    const splitCandidates = [];
+    let tails = new Map();   // column → raw index of the entry on the last row of the previous page
 
     for (const { page, items } of pages) {
         const texts = (items || []).filter((i) => i.text && i.text.trim());
@@ -175,7 +208,11 @@ function parseGrid(pages) {
         const footerY = footer ? footer.footerY : Infinity;
 
         const body = texts.filter((i) => i.y > header.y + BODY_MARGIN && i.y < footerY - BODY_MARGIN);
-        for (const cell of buildCells(body, pageColumns)) {
+        const cells = buildCells(body, pageColumns);
+        const firstRowY = cells.length ? Math.min(...cells.map((c) => c.y)) : 0;
+        const lastRowY = cells.length ? Math.max(...cells.map((c) => c.yEnd)) : 0;
+        const pageTails = new Map();
+        for (const cell of cells) {
             if (cell.col === 0) {
                 if (cell.bold) {
                     category = cell.text.trim();
@@ -186,7 +223,8 @@ function parseGrid(pages) {
                 continue;
             }
             if (!skill) throw new Error(`Page ${page}: member "${cell.text}" appears before any skill name`);
-            if (!NORMAL_TEXT_COLOURS.has(cell.color)) {
+            const expectedColour = NORMAL_TEXT_COLOURS.has(cell.color) || (cell.color === RED && pageColumns[cell.col].key === 'lapsed');
+            if (!expectedColour) {
                 warnings.push(`Unexpected text colour ${cell.color} for "${cell.text}" (${skill}) — treated as normal`);
             }
             raw.push({
@@ -197,6 +235,22 @@ function parseGrid(pages) {
                 columnKey: pageColumns[cell.col].key,
                 orange: cell.color === ORANGE,
             });
+            const idx = raw.length - 1;
+            // First row of this page continuing the previous page's last row in the same column?
+            const tail = tails.get(cell.col);
+            if (tail !== undefined && Math.abs(cell.y - firstRowY) < ROW_TOLERANCE
+                && raw[tail].skill === skill && raw[tail].orange === raw[idx].orange) {
+                splitCandidates.push({ tail, head: idx });
+            }
+            if (Math.abs(cell.yEnd - lastRowY) < ROW_TOLERANCE) pageTails.set(cell.col, idx);
+        }
+        tails = pageTails;
+    }
+
+    warnings.push(...joinPageSplits(raw, splitCandidates));
+    for (const r of raw) {
+        if (!r.dropped && wordCount(r.sourceName) === 1) {
+            warnings.push(`"${r.sourceName}" (page ${r.page}, ${r.skill}) is a single word — possibly part of a name cut by the page layout`);
         }
     }
 
@@ -210,6 +264,7 @@ function parseGrid(pages) {
     const records = [];
 
     for (const r of raw) {
+        if (r.dropped) continue;
         const key = `${r.sourceName}\u0000${r.skill}`;
         if (seen.has(key)) {
             warnings.push(`Duplicate entry for "${r.sourceName}" / "${r.skill}" ignored`);

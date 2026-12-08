@@ -77,6 +77,7 @@ const plugin = {
             log(`[pdf-report] Warning: ${sync.message}`);
         }
 
+        await pdfReportService.refreshCurrentSnapshot({ log });   // re-parse if read by an older parser
         const latest = await db.getLatestExtractionRecords();
         if (!latest) {
             throw new Error('No skills report has been imported yet — upload the latest PDF on the Skills Data Source page.');

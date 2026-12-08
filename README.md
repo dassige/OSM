@@ -230,7 +230,8 @@ Open the `.env` file and configure the following parameters:
   * `PDF_STALE_WARN_DAYS`: The current report is flagged **Out of date** after this many days (Default: `35`).
 
   How reports are ingested:
-  * Every accepted report is stored as a snapshot in the database (original PDF + parsed records); the newest one is the data the app uses. The last 24 are kept and listed on **Operations → Maintenance → Skills Data Source**, where admins can also upload, download and delete reports.
+  * A long name cut by a page break (e.g. "Matthew" at the bottom of a page and "Walkinshaw" at the top of the next, same column and skill) is joined back into one name and listed in the report's warnings. Names in red in the Lapsed column are expected.
+  * Every accepted report is stored as a snapshot in the database (original PDF + parsed records); the newest one is the data the app uses. When the parser is improved, the current report is parsed again automatically from its stored PDF the next time it is read (event log: *Skills Report Re-parsed*) — no re-upload needed. The last 24 are kept and listed on **Operations → Maintenance → Skills Data Source**, where admins can also upload, download and delete reports.
   * A report is accepted only if it parses cleanly. An identical file is ignored; a report created before the current one is refused unless the upload is forced. Imports, uploads, refusals and deletions are recorded in the Event Log.
   * Reports can be pushed by an automation (e.g. an n8n workflow that receives the report email) with an API key:
     ```bash

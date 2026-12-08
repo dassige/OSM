@@ -324,6 +324,47 @@ describe('parseGrid — synthetic layouts', () => {
     });
 });
 
+describe('parseGrid — names cut by a page break', () => {
+    const skill = 'PPE - Does Your Kit Fit';
+    const twoPages = (lastOnPage1, firstOnPage2, { col2 = 'Dec', extraRows = [] } = {}) => parseGrid([
+        makePage(1, { rows: [{ category: 'Kit' }, { skill, names: { Dec: ['Al Gee', 'Bo Han', lastOnPage1] } }] }),
+        makePage(2, { rows: [{ skill, names: { [col2]: [firstOnPage2, 'Cy Fox'] } }, ...extraRows] }),
+    ]);
+    const names = (records) => records.map((r) => r.sourceName).sort();
+
+    it('joins a name split across the page break in the same column and skill', () => {
+        const { records, warnings } = twoPages('Luke', 'Skywalker');
+        expect(names(records)).toEqual(['Al Gee', 'Bo Han', 'Cy Fox', 'Luke Skywalker']);
+        expect(records.find((r) => r.sourceName === 'Luke Skywalker')).toMatchObject({ skill, page: 1 });
+        expect(warnings).toEqual(['"Luke" (page 1) and "Skywalker" (page 2) under "PPE - Does Your Kit Fit" were joined into "Luke Skywalker" — a name split across the page break']);
+    });
+
+    it('keeps two full names apart', () => {
+        const { records, warnings } = twoPages('Ann Lee', 'Bob Day');
+        expect(names(records)).toEqual(['Al Gee', 'Ann Lee', 'Bo Han', 'Bob Day', 'Cy Fox']);
+        expect(warnings).toEqual([]);
+    });
+
+    it('joins two multi-word parts when the whole name appears elsewhere in the report', () => {
+        const { records } = twoPages('Mary Ann', 'Van Dyke', {
+            extraRows: [{ skill: 'Other Skill', names: { Jan: ['Mary Ann Van Dyke'] } }],
+        });
+        expect(names(records)).toContain('Mary Ann Van Dyke');
+        expect(names(records)).not.toContain('Van Dyke');
+    });
+
+    it('does not join across different columns, and flags single-word names', () => {
+        const { records, warnings } = twoPages('Luke', 'Skywalker', { col2: 'Jan' });
+        expect(names(records)).toEqual(['Al Gee', 'Bo Han', 'Cy Fox', 'Luke', 'Skywalker']);
+        expect(warnings.filter((w) => /single word/.test(w))).toHaveLength(2);
+    });
+
+    it('accepts red names in the Lapsed column without a colour warning', () => {
+        const { warnings } = parseGrid([makePage(1, { rows: [{ skill: 'S', names: { Lapsed: [{ name: 'Ann Lee', color: '#ff0000' }] } }] })]);
+        expect(warnings).toEqual([]);
+    });
+});
+
 // ── deriveDueDate ───────────────────────────────────────────────────────────
 
 describe('deriveDueDate', () => {
