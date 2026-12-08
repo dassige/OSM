@@ -224,6 +224,7 @@ const helpContent = {
                 <li><strong>Notification Preferences:</strong> For each member, you can define if they should receive <strong>Email</strong>, <strong>WhatsApp</strong>, or both by default. This controls the pre-selected checkboxes on the main Dashboard.</li>
                 <li><strong>Enabled Status:</strong> Disabled members are hidden from the dashboard and reports, preserving their data history without cluttering the view.</li>
                 <li><strong>FENZ Employee Number:</strong> Links the member to their AMS availability data. Each number can belong to one member only. AMS imports fill it in automatically when the AMS name matches exactly one member; set it yourself for anyone shown as <em>Not linked</em> in System Tools → AMS Availability. It can also be included in CSV import/export as <code>employee_number</code>.</li>
+                <li><strong>Export / Import (one member):</strong> in the Add/Edit Member dialog, <strong>Export</strong> downloads the member in the form as a JSON file and <strong>Import</strong> fills the form from such a file — e.g. to copy a member to another OpReady server. Nothing is saved until you click <strong>Save</strong>.</li>
             </ul>
         `
     },

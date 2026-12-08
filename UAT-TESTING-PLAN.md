@@ -92,6 +92,8 @@
 | T03-15 | Duplicate employee number refused | Click `[Edit]` on a different member → enter the same employee number used in T03-14 → click `[Save]`. | An error toast says another member already has this employee number. The dialog stays open and nothing is saved. |
 | T03-16 | Invalid employee number refused | Click `[Edit]` on a member → enter `{900 010!}` in **FENZ Employee Number** → click `[Save]`. | The member is not saved: the browser or an error toast says the number may only contain letters, digits and dashes. |
 | T03-17 | Employee number in CSV export/import | Click `[Export]` → open the CSV. Then add a new row with an `employee_number` value to a members CSV and import it. | The export has an `employee_number` column. The imported member has the employee number from the file. |
+| T03-18 | Export a member to JSON | Click `[Edit]` on a member → click `[Export]` at the top of the dialog. | A file named like `member_export_<name>.json` downloads, containing the member's name, OSM ID, employee number, rank, names, email, mobile, notification preference and enabled state. Unsaved changes in the form are included. |
+| T03-19 | Import a member from JSON | Click `[Add Member]` → `[Import]` → choose the file from T03-18, change the employee number (it must be unique) → `[Save]`. Then try `[Import]` with any other JSON file. | The form is filled from the file and a toast says to click Save; nothing is saved before Save. After Save the new member is in the list. An unrelated JSON file is refused with "Import failed: not an OpReady member file". |
 
 ---
 

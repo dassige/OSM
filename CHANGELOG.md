@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.4] - 2026/12/09
+
+- feat: export/import a single member as JSON in the member dialog
+
+Add Export and Import buttons to the Add/Edit Member dialog, following
+the booking template editor pattern. Browser-only, no API change.
+
+- Export downloads the member currently in the form as
+  member_export_<name>.json: { type: "opready-member", version: 1,
+  exportedAt, member }. The member fields are name, member_osm_id,
+  employee_number, rank, last_name, first_name, email, mobile,
+  notificationPreference and enabled. Unsaved edits are included, so
+  it also works for a new member.
+- Import fills the form from such a file and keeps the open member's
+  id. Nothing is saved until Save: in Edit mode Save updates that
+  member, in Add mode it creates a new one. The existing validation
+  and event logging ("Member Created" / "Member Updated") apply.
+  Files that are not an OpReady member file are refused with an error
+  toast.
+- Docs: help.js (Members), UAT plan (.md and .csv: T03-18, T03-19).
+- Playwright: export a member, clear the form, import the file and
+  check the fields; an unrelated JSON file is refused.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.3] - 2026/12/09
 
 - fix: AMS import keeps the longest of repeated same-second rows

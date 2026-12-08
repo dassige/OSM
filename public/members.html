@@ -39,6 +39,10 @@
             /* Hide desktop pagination bar on mobile — mobile pagination is inside #membersCardView */
             #membersPaginationControls { display: none !important; }
             }
+
+        /* Add/Edit Member dialog: single-member JSON export / import */
+        .member-io-bar { display: flex; gap: 8px; justify-content: flex-end; margin: -6px 0 10px; }
+        .member-io-bar button { display: inline-flex; align-items: center; gap: 6px; }
     </style>
 </head>
 
@@ -226,6 +230,21 @@
         <div class="modal-content" style="max-width:560px;">
             <span class="close-btn" onclick="closeModal('memberModal')" title="Close">&times;</span>
             <h2 id="modalTitle">Add Member</h2>
+            <!-- Single-member export / import (JSON) — fills the form; nothing is saved until Save -->
+            <div class="member-io-bar">
+                <button type="button" class="btn-primary btn-sm" onclick="exportMemberJson()"
+                    title="Download the member shown in this form as a JSON file">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Export
+                </button>
+                <button type="button" class="btn-success btn-sm" onclick="document.getElementById('memberJsonInput').click()"
+                    title="Load a member JSON file into this form — click Save to keep it">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    Import
+                </button>
+                <input type="file" id="memberJsonInput" accept=".json,application/json" style="display:none"
+                    onchange="importMemberJson(this)" title="Member JSON file to load into the form">
+            </div>
             <form id="memberForm">
                 <input type="hidden" id="memberId">
 
@@ -840,6 +859,69 @@
             memberSetLocked('name',          'lockName',  false);
             memberSetLocked('member_osm_id', 'lockOsmId', false);
             memberModal.style.display = 'block';
+        }
+
+        // ── Single-member export / import (JSON) ─────────────────────────────
+        // Export takes what is in the form (works for unsaved changes and new members);
+        // import fills the form and keeps the open member's id — nothing is saved until Save.
+        const MEMBER_JSON_TYPE = 'opready-member';
+        const MEMBER_TEXT_FIELDS = ['name', 'member_osm_id', 'employee_number', 'rank', 'last_name', 'first_name', 'email', 'mobile'];
+
+        function memberFormData() {
+            const data = {};
+            MEMBER_TEXT_FIELDS.forEach((f) => { data[f] = document.getElementById(f).value.trim(); });
+            const prefs = [];
+            if (document.getElementById('prefEmail').checked) prefs.push('email');
+            if (document.getElementById('prefWa').checked) prefs.push('whatsapp');
+            data.notificationPreference = prefs.join(',') || 'none';
+            data.enabled = document.getElementById('enabled').checked;
+            return data;
+        }
+
+        function exportMemberJson() {
+            const member = memberFormData();
+            if (!member.name) { showToast('Enter at least the member name before exporting.', 'warning'); return; }
+            const payload = { type: MEMBER_JSON_TYPE, version: 1, exportedAt: new Date().toISOString(), member };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `member_export_${member.name.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase() || 'member'}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function importMemberJson(input) {
+            const file = input.files[0];
+            input.value = '';
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    const m = data && data.type === MEMBER_JSON_TYPE ? data.member : null;
+                    if (!m || typeof m.name !== 'string' || !m.name.trim()) throw new Error('not an OpReady member file');
+                    MEMBER_TEXT_FIELDS.forEach((f) => {
+                        if (f in m) document.getElementById(f).value = m[f] === null || m[f] === undefined ? '' : String(m[f]);
+                    });
+                    if ('enabled' in m) document.getElementById('enabled').checked = m.enabled !== false && m.enabled !== 0;
+                    if ('notificationPreference' in m) {
+                        const prefs = String(m.notificationPreference || '');
+                        const both = prefs === 'both';
+                        document.getElementById('prefEmail').checked = both || prefs.split(',').includes('email');
+                        document.getElementById('prefWa').checked = both || prefs.split(',').includes('whatsapp');
+                    }
+                    const editing = !!document.getElementById('memberId').value;
+                    showToast(editing
+                        ? 'Member file loaded into the form — click Save to update this member.'
+                        : 'Member file loaded into the form — click Save to add the member.', 'success');
+                } catch (err) {
+                    showToast('Import failed: ' + err.message, 'error');
+                }
+            };
+            reader.readAsText(file);
         }
 
         function closeModal(id) { document.getElementById(id).style.display = 'none'; }

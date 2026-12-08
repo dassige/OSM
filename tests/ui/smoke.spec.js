@@ -78,6 +78,39 @@ test.describe('Smoke — authenticated pages', () => {
     expect(errors, `JS errors on the AMS tab:\n${errors.join('\n')}`).toEqual([]);
   });
 
+  test('Members — export a member to JSON and import it back into the dialog', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    await loadPage(page, '/members.html');
+    await page.evaluate(() => openModal());
+    await page.fill('#name', 'QFF Kenobi, O');
+    await page.fill('#first_name', 'Obi-Wan');
+    await page.fill('#last_name', 'Kenobi');
+    await page.fill('#employee_number', '900077');
+    await page.check('#prefWa');
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.click('.member-io-bar button[onclick="exportMemberJson()"]'),
+    ]);
+    expect(download.suggestedFilename()).toBe('member_export_qff_kenobi_o.json');
+    const file = await download.path();
+    const json = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+    expect(json).toMatchObject({ type: 'opready-member', version: 1, member: {
+      name: 'QFF Kenobi, O', first_name: 'Obi-Wan', employee_number: '900077', notificationPreference: 'email,whatsapp', enabled: true,
+    } });
+
+    await page.evaluate(() => openModal());                       // empty form
+    await expect(page.locator('#name')).toHaveValue('');
+    await page.setInputFiles('#memberJsonInput', file);
+    await expect(page.locator('#name')).toHaveValue('QFF Kenobi, O');
+    await expect(page.locator('#employee_number')).toHaveValue('900077');
+    await expect(page.locator('#prefWa')).toBeChecked();
+
+    await page.setInputFiles('#memberJsonInput', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"foo":1}') });
+    await expect(page.locator('#toast-container, .toast').last()).toContainText('Import failed');
+    expect(errors, `JS errors on Members:\n${errors.join('\n')}`).toEqual([]);
+  });
+
   test('System Tools — AMS tab shows the data loaded from / up to dates', async ({ page }) => {
     const errors = attachErrorListeners(page);
     await page.route('**/api/ams/summary', (route) => route.fulfill({ json: {
