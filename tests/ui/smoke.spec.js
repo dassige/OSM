@@ -127,6 +127,35 @@ test.describe('Smoke — authenticated pages', () => {
     expect(errors, `JS errors on the AMS tab:\n${errors.join('\n')}`).toEqual([]);
   });
 
+  test('System Tools — AMS import shows a progress spinner until it finishes', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    // The smoke server runs in demo mode (imports disabled) — pretend production for this page only.
+    await page.route('**/ui-config', async (route) => {
+      const res = await route.fetch();
+      route.fulfill({ response: res, json: { ...(await res.json()), appMode: 'production' } });
+    });
+    await page.route('**/api/ams/import', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));   // a slow import
+      route.fulfill({ json: {
+        status: 'imported', importId: 1, brigade: 'Testville', windowStart: '2026-10-31T11:00:00Z', windowEnd: '2026-11-15T10:59:00Z',
+        rowCount: 10, memberCount: 3, inserted: 10, updated: 0, unchanged: 0, conflicts: 0, conflictSamples: [], warnings: [],
+        members: { alreadyLinked: 3, newlyLinked: [], unlinked: [] },
+      } });
+    });
+    await loadPage(page, '/system-tools.html');
+    await page.click('.st-tab-btn[data-tab="ams"]');
+    await page.setInputFiles('#amsFile', { name: 'ams.csv', mimeType: 'text/csv', buffer: Buffer.from('BrigadeName\n') });
+    await page.click('#amsImportBtn');
+    await expect(page.locator('#globalSpinnerOverlay')).toBeVisible();
+    await expect(page.locator('#globalSpinnerText')).toHaveText('Importing AMS report…');
+    await expect(page.locator('#globalSpinnerSub')).toContainText('ams.csv');
+    await expect(page.locator('#amsImportBtn')).toContainText('Importing…');
+    await expect(page.locator('#globalSpinnerOverlay')).toBeHidden({ timeout: 10000 });
+    await expect(page.locator('#amsImportBtn')).toContainText('Import Report');
+    await expect(page.locator('#amsImportResult')).toContainText('10 new');
+    expect(errors, `JS errors on the AMS import:\n${errors.join('\n')}`).toEqual([]);
+  });
+
   // AMS reports use select/date parameters and inline SVG charts rendered client-side.
   test('Reports — AMS reports run without JS errors', async ({ page }) => {
     const errors = attachErrorListeners(page);

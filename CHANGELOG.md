@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.6] - 2026/12/09
+
+- feat: progress spinner for AMS import and purge
+
+Importing a large AMS availability file (e.g. a whole year) took several
+seconds with no visible feedback, so the page looked frozen.
+
+- System Tools -> AMS Availability:
+  - Import shows the shared full-screen spinner (utils.js) with
+    "Importing AMS report…", the file name and a live elapsed-seconds
+    counter.
+  - Once the server answers it switches to "Refreshing AMS data…" and
+    stays until the tables have reloaded.
+  - The Import button reads "Importing…" and is disabled meanwhile.
+- Purge All AMS Data shows the same spinner after the PURGE
+  confirmation.
+- The spinner always closes, including on errors.
+- UAT plan (.md and .csv): T17-21 checks the spinner.
+- Playwright: a stubbed slow import checks the spinner text, file name
+  and button label, and that they reset when the import finishes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.5] - 2026/12/09
 
 - fix: skills PDF parser joins names split across a page break

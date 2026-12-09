@@ -376,11 +376,34 @@
     box.style.display = 'block';
   }
 
+  /**
+   * Full-screen spinner (utils.js) with an elapsed-seconds line, so a long import
+   * visibly keeps working. Returns a stop() function.
+   */
+  function startBusy(message, detail) {
+    const started = Date.now();
+    const sub = () => `${detail ? detail + ' — ' : ''}${Math.round((Date.now() - started) / 1000)} s`;
+    if (window.showGlobalSpinner) showGlobalSpinner(message);
+    if (window.updateGlobalSpinnerMessage) updateGlobalSpinnerMessage(message, sub());
+    const timer = setInterval(() => {
+      const text = document.getElementById('globalSpinnerText');
+      if (window.updateGlobalSpinnerMessage && text) updateGlobalSpinnerMessage(text.textContent, sub());
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      if (window.hideGlobalSpinner) hideGlobalSpinner();
+    };
+  }
+
   window.amsImportReport = async function () {
     if (demo()) return showToast('Imports are disabled in demo mode.', 'warning');
     if (!chosenFile) return;
     const btn = $('amsImportBtn');
+    const btnLabel = btn.lastChild;
+    const label = btnLabel.textContent;
     btn.disabled = true;
+    btnLabel.textContent = ' Importing…';
+    const stopBusy = startBusy('Importing AMS report…', chosenFile.name);
     try {
       const form = new FormData();
       form.append('file', chosenFile);
@@ -399,10 +422,13 @@
       }
       $('amsFile').value = '';
       chooseFile(null);
-      loadAll();
+      if (window.updateGlobalSpinnerMessage) updateGlobalSpinnerMessage('Refreshing AMS data…', '');
+      await loadAll();
     } catch (e) {
       showToast(e.message, 'error');
     } finally {
+      stopBusy();
+      btnLabel.textContent = label;
       btn.disabled = !chosenFile || demo();
     }
   };
@@ -414,15 +440,19 @@
       `This will permanently delete <strong>all ${count.toLocaleString(locale())} AMS status changes</strong> and the import history. Members keep their employee numbers. This cannot be undone.<br><br>Type <strong>PURGE</strong> to confirm.`,
       'PURGE');
     if (!ok) return;
+    const stopBusy = startBusy('Purging AMS data…');
     try {
       const res = await fetch('/api/ams/data', { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Purge failed');
-      showToast(`Deleted ${body.deletedCount} status changes and ${body.importCount} imports.`, 'success');
       $('amsImportResult').style.display = 'none';
-      loadAll();
+      if (window.updateGlobalSpinnerMessage) updateGlobalSpinnerMessage('Refreshing AMS data…', '');
+      await loadAll();
+      showToast(`Deleted ${body.deletedCount} status changes and ${body.importCount} imports.`, 'success');
     } catch (e) {
       showToast(e.message, 'error');
+    } finally {
+      stopBusy();
     }
   };
 
