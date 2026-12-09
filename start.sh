@@ -1,4 +1,4 @@
-﻿#!/bin/sh
+#!/bin/sh
 set -e
 
 # --- NEW: Auto-fix Chrome Lock Files ---
