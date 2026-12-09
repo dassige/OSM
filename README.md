@@ -337,6 +337,7 @@ You can run the application in **Demo Mode** to test features or demonstrate the
 * **Dynamic Dates:** The system automatically adjusts the dates in the static file to appear current (relative to "today"), allowing you to test expiry logic effectively.
 * **Visual Indicators:** A "DEMO VERSION" banner appears on all pages, providing a link to view the source HTML used for scraping.
 * **Credential Reveal:** The login page includes a tool to reveal the demo Super Admin credentials for easy access.
+* **Fictional AMS data:** AMS imports are disabled in demo mode; `npm run generate-demo-ams -- --db demo.db` fills the demo with a year of fictional availability data (see `scripts/scripts.md`). `generate-demo-db.js` removes any real AMS data and employee numbers and adds the fictional data automatically.
 
 ## UI Customization
 

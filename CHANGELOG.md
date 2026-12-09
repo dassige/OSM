@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.7] - 2026/12/09
+
+- feat: fictional AMS availability data for the demo database
+
+Add a generator for a year of made-up AMS availability data. The demo
+instance can now show the AMS tab and the three AMS reports without
+any real member data.
+
+- scripts/lib/demo-ams.js: buildDemoAmsCsv() writes a file in the real
+  FENZ AMS CSV format, including the 3-line header and both clipped
+  edge rows. The same seed always gives the same data. Each member has
+  their own pattern of work hours, evenings, weekends, leave, standby
+  and short toggles. About two callouts a week are added, each with
+  Responding/Arrived responders and the Threshold Worker reset back to
+  Available. No status changes fall between 02:00 and 03:00, so
+  daylight-saving days stay consistent.
+- scripts/generate-demo-ams.js (npm run generate-demo-ams): gives every
+  enabled member without an employee number a fictional one (9 + id,
+  5 digits). It then purges existing AMS data and imports the generated
+  file through the normal AMS import. Options: --db, --days, --seed,
+  --csv. It refuses to run against fenz.db or a file that does not
+  exist.
+- scripts/generate-demo-db.js: the demo database is copied from
+  fenz.db, so it now always deletes the copied AMS status changes,
+  imports and employee numbers. This stops real availability data and
+  real employee numbers from reaching demo.db. Fictional AMS data is
+  added as the last step.
+- tests/demo-ams.test.js: tests that output is repeatable, that the
+  CSV parses cleanly, that callouts and DST days are handled, that the
+  generator refuses fenz.db, and that a full generate-and-import runs
+  on a temporary database.
+- scripts/scripts.md and README: document the new script and the
+  changed generate-demo-db steps.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.6] - 2026/12/09
 
 - feat: progress spinner for AMS import and purge

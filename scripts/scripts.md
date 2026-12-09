@@ -478,7 +478,9 @@ node scripts/generate-demo-db.js
 | 6 | `users` | Deletes all rows |
 | 7 | `user_preferences` | Deletes all rows |
 | 8 | `api_keys` | Deletes all rows |
+| 8b | `ams_status_events`, `ams_imports`, `members.employee_number` | Deletes all real AMS availability data and clears the FENZ employee numbers (real names and numbers must never reach a demo database) |
 | 9 | *(all tables)* | Runs `VACUUM` to compact the file |
+| 10 | `members`, `ams_*` | Adds fictional AMS availability data via `generate-demo-ams.js` (see below) |
 
 **Name assignment**
 
@@ -498,6 +500,40 @@ Member mapping applied:
 ```
 
 The script is **non-destructive** to `fenz.db` — it copies it first and only modifies the copy. Re-running it overwrites any previous `fenz_demo.db`.
+
+## generate-demo-ams.js
+
+Fills a **demo** database with fictional AMS availability data so the System Tools → AMS Availability tab and the AMS reports have something to show (imports are disabled in demo mode). Also run by `generate-demo-db.js`.
+
+**npm shortcut**
+
+```powershell
+npm run generate-demo-ams -- --db demo.db
+```
+
+**Direct invocation**
+
+```powershell
+node scripts/generate-demo-ams.js --db <path-to-demo.db> [--days 365] [--seed 42] [--csv out.csv]
+```
+
+On the DEMO server, inside the demo container: `node scripts/generate-demo-ams.js --db /app/demo.db`.
+
+**Prerequisites**
+
+- A demo database that has been migrated at least once (start the app on it, or run `generate-demo-db.js`). The script refuses to run against `fenz.db`.
+- Enabled members in the database (the demo Star Wars roster).
+
+**What it does**
+
+1. Gives every enabled member without one a fictional FENZ employee number (`9` + member id, e.g. `900012`).
+2. Deletes all existing AMS status changes and import history in that database.
+3. Builds a fictional *Availability Detail Report* (`scripts/lib/demo-ams.js`) for the last `--days` days up to yesterday: per-member availability habits (work hours, evenings, weekends, leave spells, the odd standby and quick toggles) and about two callouts a week with plausible responders and "Threshold Worker" resets. The same `--seed` always gives the same data.
+4. Imports it through the normal AMS import (same parser, merge rules and member linking as a real upload).
+
+**Output**
+
+Console summary (employee numbers assigned, rows generated, callouts, import result). `--csv out.csv` also saves the generated file. The event log gets an "AMS Report Imported" entry by "Demo data generator".
 
 ---
 

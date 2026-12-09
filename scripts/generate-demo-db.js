@@ -13,6 +13,9 @@
  *    already non-empty) — Quiz Games sessions/teams are never seeded, since
  *    starting a session is blocked in demo mode; only Preview/Test apply
  *  - Deletes all rows from: users, user_preferences, api_keys
+ *  - Deletes all real AMS availability data (ams_status_events, ams_imports) and
+ *    clears members.employee_number, then fills the demo with fictional AMS data
+ *    (scripts/generate-demo-ams.js — fictional employee numbers, one year of data)
  *
  * Usage:
  *   node scripts/generate-demo-db.js
@@ -273,12 +276,29 @@ async function main() {
   console.log(`Deleted  ${usersDeleted} users,  ${prefsDeleted} user_preferences,  ${apiKeysDeleted} api_keys`);
 
   // -------------------------------------------------------------------------
+  // 7b. Remove real AMS availability data — real names and FENZ employee numbers.
+  //     Fictional AMS data is added after the database is closed (step 9).
+  // -------------------------------------------------------------------------
+  const tables = new Set((await db.all(`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((t) => t.name));
+  if (tables.has('ams_status_events')) {
+    const { changes: amsEvents } = await db.run(`DELETE FROM ams_status_events`);
+    const { changes: amsImports } = await db.run(`DELETE FROM ams_imports`);
+    const { changes: empNumbers } = await db.run(`UPDATE members SET employee_number = NULL WHERE employee_number IS NOT NULL`);
+    console.log(`Deleted  ${amsEvents} AMS status changes, ${amsImports} AMS imports; cleared ${empNumbers} employee numbers`);
+  }
+
+  // -------------------------------------------------------------------------
   // 8. Vacuum
   // -------------------------------------------------------------------------
   await db.run(`VACUUM`);
   console.log(`VACUUM complete`);
 
   await db.close();
+
+  // -------------------------------------------------------------------------
+  // 9. Fictional AMS availability data (one year up to yesterday)
+  // -------------------------------------------------------------------------
+  await require('./generate-demo-ams').generateDemoAms({ dbPath: DEST_DB });
 
   const sizeMB = (fs.statSync(DEST_DB).size / 1024 / 1024).toFixed(2);
   console.log(`\nDone.  fenz_demo.db  is ready  (${sizeMB} MB)`);

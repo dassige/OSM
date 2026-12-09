@@ -1,8 +1,8 @@
 {
   "name": "opready",
-  "version": "4.1.6",
+  "version": "4.1.7",
   "description": "OpReady — Operational Readiness Manager",
-  "versionDate": "2026/12/09 13:11",
+  "versionDate": "2026/12/09 14:44",
   "author": "Gerardo Dassi",
   "repository": "https://github.com/dassige/OSM",
   "bugs": "https://github.com/dassige/OSM/issues",
@@ -23,6 +23,7 @@
     "guide:pdf-report": "node scripts/guide-builder/build-pdf-report-docs.js",
     "sample:skills-report": "node scripts/guide-builder/pdf-report/sample-report.js",
     "generate-demo-db": "node scripts/generate-demo-db.js",
+    "generate-demo-ams": "node scripts/generate-demo-ams.js",
     "sanitize-prod-copy": "node scripts/sanitize-prod-copy.js",
     "setup-env": "node scripts/setup-env.js",
     "release": "node scripts/release.js",
@@ -88,5 +89,5 @@
     "sharp": "^0.34.5",
     "supertest": "^7.2.2"
   },
-  "git-parentCommit-ID": "bfecbb36b534a05bc5ba87698b304aab4d5db386"
+  "git-parentCommit-ID": "85e7a7e890044b202da5e4fc87d4b685e31a75ea"
 }
