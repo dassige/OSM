@@ -61,37 +61,50 @@ router.get("/data/:type", hasRole("admin"), async (req, res) => {
   }
 });
 
+// Chrome settings for PDF export. Report HTML is self-contained (inline styles and
+// SVG, nothing to download), so the page is ready at "load". Waiting for
+// "networkidle0" and Chrome's software GPU process both stall when CPU is scarce
+// (Cloud Run): the export then hung until the 30 s navigation timeout.
+const PDF_LAUNCH_ARGS = [
+  "--no-sandbox",
+  "--disable-setuid-sandbox",
+  "--disable-dev-shm-usage",
+  "--disable-gpu",
+];
+const PDF_TIMEOUT_MS = 60000;
+
 router.post("/pdf", hasRole("admin"), async (req, res) => {
+  let browser;
+  const started = Date.now();
   try {
-    const browser = await puppeteer.launch({
+    browser = await puppeteer.launch({
       headless: "new",
       executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || null,
-      args: [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-      ],
+      args: PDF_LAUNCH_ARGS,
     });
 
     const page = await browser.newPage();
 
     const safeHtml = _domPurify.sanitize(req.body.html || "", { WHOLE_DOCUMENT: true, FORCE_BODY: false });
-    await page.setContent(safeHtml, { waitUntil: "networkidle0" });
+    await page.setContent(safeHtml, { waitUntil: "load", timeout: PDF_TIMEOUT_MS });
 
     const pdf = await page.pdf({
       format: "A4",
       printBackground: true,
       title: req.body.title,
       margin: { top: "10mm", bottom: "10mm" },
+      timeout: PDF_TIMEOUT_MS,
     });
 
-    await browser.close();
-
+    logger.info("[PDF Export] Report PDF generated", { title: req.body.title, bytes: pdf.length, ms: Date.now() - started });
     res.contentType("application/pdf");
     res.send(pdf);
   } catch (e) {
-    logger.error("[PDF Export Error]", e);
+    logger.error("[PDF Export Error]", { title: req.body.title, error: e.message, ms: Date.now() - started });
     res.status(500).json({ error: e.message });
+  } finally {
+    // Always close Chrome — a failed export used to leave it running.
+    if (browser) await browser.close().catch(() => {});
   }
 });
 

@@ -24,7 +24,7 @@ jest.mock('../services/logger', () => ({
     error: jest.fn(),
 }));
 
-jest.mock('puppeteer-core', () => ({}));
+jest.mock('puppeteer-core', () => ({ launch: jest.fn() }));
 
 jest.mock('../services/ams-report-service', () => {
     class AmsReportParamError extends Error {}
@@ -232,6 +232,58 @@ describe('Reports API Endpoints', () => {
 
             expect(res.status).toBe(400);
             expect(res.body).toHaveProperty('error');
+        });
+    });
+
+    describe('POST /api/reports/pdf', () => {
+        const puppeteer = require('puppeteer-core');
+        let page, browser;
+
+        beforeEach(() => {
+            page = {
+                setContent: jest.fn().mockResolvedValue(),
+                pdf: jest.fn().mockResolvedValue(Buffer.from('%PDF-1.4 test')),
+            };
+            browser = {
+                newPage: jest.fn().mockResolvedValue(page),
+                close: jest.fn().mockResolvedValue(),
+            };
+            puppeteer.launch.mockResolvedValue(browser);
+        });
+
+        it('returns the PDF, waits for "load" and launches Chrome without the GPU', async () => {
+            const res = await request(app)
+                .post('/api/reports/pdf')
+                .send({ html: '<html><body><h1>Report</h1><script>alert(1)</script></body></html>', title: 'My Report' });
+
+            expect(res.status).toBe(200);
+            expect(res.headers['content-type']).toMatch(/application\/pdf/);
+            expect(puppeteer.launch.mock.calls[0][0].args).toEqual(expect.arrayContaining(['--no-sandbox', '--disable-gpu']));
+            const [html, opts] = page.setContent.mock.calls[0];
+            expect(opts.waitUntil).toBe('load');
+            expect(html).toContain('<h1>Report</h1>');
+            expect(html).not.toContain('<script');           // sanitised before rendering
+            expect(page.pdf.mock.calls[0][0]).toMatchObject({ format: 'A4', title: 'My Report' });
+            expect(browser.close).toHaveBeenCalledTimes(1);
+        });
+
+        it('returns 500 and still closes Chrome when rendering fails', async () => {
+            page.setContent.mockRejectedValue(new Error('Navigation timeout of 60000 ms exceeded'));
+
+            const res = await request(app).post('/api/reports/pdf').send({ html: '<p>x</p>', title: 'T' });
+
+            expect(res.status).toBe(500);
+            expect(res.body.error).toMatch(/Navigation timeout/);
+            expect(browser.close).toHaveBeenCalledTimes(1);
+        });
+
+        it('returns 500 when Chrome cannot start', async () => {
+            puppeteer.launch.mockRejectedValue(new Error('Failed to launch the browser process'));
+
+            const res = await request(app).post('/api/reports/pdf').send({ html: '<p>x</p>', title: 'T' });
+
+            expect(res.status).toBe(500);
+            expect(res.body.error).toMatch(/Failed to launch/);
         });
     });
 });

@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.8] - 2026/12/09
+
+- fix: report PDF export hung on Cloud Run
+
+On Cloud Run the instance gives Chrome only a fraction of a CPU.
+Waiting for "networkidle0", together with Chrome's software GPU
+process, then never finished, so every report PDF export failed with
+"Navigation timeout of 30000 ms exceeded". This happened on UAT and
+PROD, for all reports.
+
+- Wait for "load": report HTML is self-contained (inline styles and
+  SVG), so there is nothing to download.
+- Launch Chrome with --disable-gpu.
+- Always close Chrome in a finally block. A failed export used to
+  leave Chrome running.
+- Log export size and duration; errors now include the report title.
+- Tests for the PDF route: launch options, sanitising, closing Chrome
+  on failure, and launch failure.
+
+Verified with the same image limited to 0.25 and 0.1 CPU. Before this
+fix the export hung; with it, it completes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- fix: remove UTF-8 BOM from start.sh
+
 ## [4.1.7] - 2026/12/09
 
 - feat: fictional AMS availability data for the demo database
