@@ -10,6 +10,10 @@ const formSchema = Joi.object({
   min_score: Joi.number().min(0).required(),
   min_score_type: Joi.string().valid("number", "percentage").required(),
   max_tries: Joi.number().min(1).default(1),
+  // What a member sees when they reopen the link of a form they passed, and for how
+  // many hours after it was accepted (0 = no limit).
+  member_results_view: Joi.string().valid("none", "answers", "full").default("none"),
+  member_results_hours: Joi.number().integer().min(0).max(8760).default(0),
   structure: Joi.array()
     .items(
       Joi.object({
@@ -44,7 +48,14 @@ const validateForm = (req, res, next) => {
     ? formSchema.fork(['name', 'structure', 'min_score', 'min_score_type'], (s) => s.optional())
     : formSchema;
 
-  const { error, value } = schema.validate(req.body, { abortEarly: false, stripUnknown: true });
+  // noDefaults on PUT: a partial update (e.g. the status toggle sends only { status })
+  // must not fill in defaults for the fields it left out - that wiped the intro and
+  // reset max attempts and the member results settings.
+  const { error, value } = schema.validate(req.body, {
+    abortEarly: false,
+    stripUnknown: true,
+    noDefaults: req.method === 'PUT',
+  });
   if (error) return res.status(400).json({ error: 'Validation Failed', details: error.details.map(d => d.message) });
   req.body = value;
   next();

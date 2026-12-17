@@ -221,7 +221,25 @@ function getFormData() {
     min_score: parseFloat(document.getElementById("minScore").value) || 0,
     min_score_type: document.getElementById("minScoreType").value,
     max_tries: parseInt(document.getElementById("maxTries").value) || 1,
+    member_results_view: document.getElementById("memberResultsView").value || "none",
+    member_results_hours: Math.min(8760, Math.max(0, parseInt(document.getElementById("memberResultsHours").value, 10) || 0)),
   };
+}
+
+// Default time limit offered when member results are first switched on.
+const DEFAULT_MEMBER_RESULTS_HOURS = 48;
+
+// The hours field only matters when members can see their results. Switching the
+// view on from "Not shown" with no limit set offers the default limit.
+function syncMemberResultsHours(fromUser = true) {
+  const view = document.getElementById("memberResultsView").value;
+  const hours = document.getElementById("memberResultsHours");
+  const off = view === "none";
+  hours.disabled = off;
+  if (fromUser && !off && (parseInt(hours.value, 10) || 0) === 0 && hours.dataset.prevView === "none") {
+    hours.value = DEFAULT_MEMBER_RESULTS_HOURS;
+  }
+  hours.dataset.prevView = view;
 }
 
 function isFormDirty() {
@@ -592,6 +610,8 @@ async function createNewForm() {
     min_score: uiConfig.defaultMinScore,
     min_score_type: uiConfig.defaultMinScoreType,
     max_tries: uiConfig.defaultMaxTries,
+    member_results_view: "none",
+    member_results_hours: 0,
   });
 }
 
@@ -629,6 +649,10 @@ function loadEditor(form) {
   document.getElementById("minScoreType").value =
     form.min_score_type || "percentage";
   document.getElementById("maxTries").value = form.max_tries || 1;
+  document.getElementById("memberResultsView").value =
+    ["answers", "full"].includes(form.member_results_view) ? form.member_results_view : "none";
+  document.getElementById("memberResultsHours").value = parseInt(form.member_results_hours, 10) || 0;
+  syncMemberResultsHours(false);
   // [FIX] Manually recalculate height for long names on load
   nameInput.style.height = "";
   nameInput.style.height = nameInput.scrollHeight + "px";

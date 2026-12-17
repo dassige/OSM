@@ -20,6 +20,21 @@ function convertHtmlToText(html) {
     .trim();
 }
 
+// Formats a results deadline (ISO) for notifications and messages, in the app's
+// locale and time zone.
+function formatResultsUntil(iso) {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleString(config.locale || "en-NZ", {
+      timeZone: config.timezone || "Pacific/Auckland",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch (e) {
+    return iso;
+  }
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return "";
   return String(str)
@@ -162,7 +177,17 @@ router.get("/access/:code", publicSubmitLimiter, async (req, res) => {
     });
 
     if (["submitted", "accepted", "rejected"].includes(result.form_status)) {
-      return res.status(403).json({ error: "This form has been already submitted", status: result.form_status });
+      const body = { error: "This form has been already submitted", status: result.form_status };
+      // Member results view: tell the page whether it can show the results instead.
+      const access = formsService.getMemberResultsAccess(result);
+      if (access.available) {
+        body.resultsAvailable = true;
+        body.resultsAvailableUntil = access.availableUntil;
+      } else if (access.reason === "expired") {
+        body.resultsAvailable = false;
+        body.resultsExpiredAt = access.availableUntil;
+      }
+      return res.status(403).json(body);
     }
     if (result.form_status === "disabled") {
       return res.status(403).json({ error: "This form has been disabled", status: "disabled" });
@@ -179,6 +204,48 @@ router.get("/access/:code", publicSubmitLimiter, async (req, res) => {
       maxTries: result.max_tries,
     });
   } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Member results view: the results of a form the member passed, when the form allows
+// it and the time limit (counted from acceptance) has not run out. Public - the
+// access code in the emailed link is the credential, as for /access/:code.
+router.get("/result/:code", publicSubmitLimiter, async (req, res) => {
+  try {
+    const result = await formsService.getLiveFormByCode(req.params.code);
+    if (!result) return res.status(404).json({ error: "Form link invalid or expired." });
+
+    const access = formsService.getMemberResultsAccess(result);
+    if (!access.available) {
+      const messages = {
+        not_accepted: "Results are only available for forms that have been passed.",
+        disabled: "Results are not available for this form.",
+        expired: "The results for this form are no longer available.",
+      };
+      return res.status(403).json({
+        error: messages[access.reason],
+        reason: access.reason,
+        ...(access.reason === "expired" && { resultsExpiredAt: access.availableUntil }),
+      });
+    }
+
+    const payload = await formsService.buildMemberResults(result, access);
+    const memberName = formatMemberName(result.member_rank, result.member_last_name, result.member_first_name, result.member_name);
+    payload.member = memberName;
+
+    // H-11: never log the access code.
+    await db.logEvent("System", "Live Forms", "Form Results Viewed", {
+      formId: result.id,
+      memberName,
+      skillName: result.skill_name,
+      resultsView: access.level,
+    });
+    logger.info("[Live Forms] Member results viewed", { formId: result.id, level: access.level });
+
+    res.json(payload);
+  } catch (e) {
+    logger.error("[Live Forms] Member results failed", { error: e.message });
     res.status(500).json({ error: e.message });
   }
 });
@@ -216,7 +283,15 @@ router.post("/submit/:code", publicSubmitLimiter, async (req, res) => {
 
     if (isPass) {
       await formsService.updateLiveFormStatus(form.id, "accepted", achieved, feedback);
-      return res.json({ status: "accepted", score: achieved });
+      // Read back so the results window counts from the acceptance time just stored.
+      const accepted = await formsService.getLiveFormByCode(req.params.code);
+      const access = formsService.getMemberResultsAccess(accepted);
+      return res.json({
+        status: "accepted",
+        score: achieved,
+        resultsAvailable: access.available,
+        ...(access.available && { resultsAvailableUntil: access.availableUntil }),
+      });
     } else if (currentTry < maxAllowed) {
       await formsService.incrementTries(form.id);
       const database = await db.initDB();
@@ -282,6 +357,14 @@ router.post("/accept/:id", hasRole("admin"), async (req, res) => {
       mobile: form.member_mobile,
     };
 
+    // Member results view: {{url}} is the member's results link (their original form
+    // link) and {{results_until}} the deadline - both empty when results are not available.
+    const access = formsService.getMemberResultsAccess(form);
+    const resultsUrl = access.available && form.form_access_code
+      ? `${req.protocol}://${req.get("host")}/forms-view.html?code=${form.form_access_code}`
+      : "";
+    const resultsUntil = access.available && access.availableUntil ? formatResultsUntil(access.availableUntil) : "";
+
     const prefs = await db.getPreferences();
     let tplEmail = { from: null, subject: "Skill Verification Approved", body: null };
     let tplWa = { body: null };
@@ -307,7 +390,8 @@ router.post("/accept/:id", hasRole("admin"), async (req, res) => {
         .replace(/{{email}}/g, member.email)
         .replace(/{{skill}}/g, form.skill_name)
         .replace(/{{appname}}/g, config.ui.loginTitle)
-        .replace(/{{url}}/g, "")
+        .replace(/{{url}}/g, resultsUrl)
+        .replace(/{{results_until}}/g, resultsUntil)
         .replace(/{{custom_comment}}/g, customComment || "");
     };
     const applyHtmlVars = (text) => {
@@ -317,20 +401,29 @@ router.post("/accept/:id", hasRole("admin"), async (req, res) => {
         .replace(/{{email}}/g, escapeHtml(member.email))
         .replace(/{{skill}}/g, escapeHtml(form.skill_name))
         .replace(/{{appname}}/g, escapeHtml(config.ui.loginTitle))
-        .replace(/{{url}}/g, "")
+        .replace(/{{url}}/g, escapeHtml(resultsUrl))
+        .replace(/{{results_until}}/g, escapeHtml(resultsUntil))
         .replace(/{{custom_comment}}/g, escapeHtml(customComment || ""));
     };
+
+    // Used only when no accepted template is saved.
+    const defaultResultsHtml = resultsUrl
+      ? ` You can see your results <a href="${escapeHtml(resultsUrl)}">here</a>${resultsUntil ? ` until ${escapeHtml(resultsUntil)}` : ""}.`
+      : "";
+    const defaultResultsText = resultsUrl
+      ? ` You can see your results here${resultsUntil ? ` until ${resultsUntil}` : ""}: ${resultsUrl}`
+      : "";
 
     if (notifyEmail && member.email) {
       const from = tplEmail.from ? applyVars(tplEmail.from) : config.ui.loginTitle + " <noreply@opready.app>";
       const subject = applyVars(tplEmail.subject);
-      const htmlBody = tplEmail.body ? applyHtmlVars(tplEmail.body) : `<p>Hello ${escapeHtml(member.name)}, your submission for &#34;${escapeHtml(form.skill_name)}&#34; has been APPROVED.</p>`;
+      const htmlBody = tplEmail.body ? applyHtmlVars(tplEmail.body) : `<p>Hello ${escapeHtml(member.name)}, your submission for &#34;${escapeHtml(form.skill_name)}&#34; has been APPROVED.${defaultResultsHtml}</p>`;
       const textBody = convertHtmlToText(htmlBody);
       await config.transporter.sendMail({ from, to: member.email, subject, text: textBody, html: htmlBody });
     }
 
     if (notifyWa && member.mobile && config.enableWhatsApp) {
-      let message = tplWa.body ? applyVars(tplWa.body) : `Hello ${member.name}, your submission for "${form.skill_name}" has been APPROVED.`;
+      let message = tplWa.body ? applyVars(tplWa.body) : `Hello ${member.name}, your submission for "${form.skill_name}" has been APPROVED.${defaultResultsText}`;
       await whatsappService.sendMessage(member.mobile, message);
     }
 
@@ -340,6 +433,7 @@ router.post("/accept/:id", hasRole("admin"), async (req, res) => {
       skillName: form.skill_name,
       notifiedVia: { email: notifyEmail, whatsapp: notifyWa },
       adminComment: customComment || "No comment provided",
+      resultsLinkSent: !!resultsUrl && !!(notifyEmail || notifyWa),
     });
     res.json({ success: true });
   } catch (e) {

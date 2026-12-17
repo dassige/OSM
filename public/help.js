@@ -65,6 +65,16 @@ const helpContent = {
                 <li><strong>Max Attempts:</strong> How many times a member can try. If they fail but have attempts left, the system automatically resets the form to "Sent" for a retry.</li>
             </ul>
 
+            <h3>Member Results View</h3>
+            <p>Lets a member who <strong>passed</strong> reopen their form link and see their results, read-only.</p>
+            <ul>
+                <li><strong>Not shown:</strong> the link only says the form was already submitted (default).</li>
+                <li><strong>Score &amp; own answers:</strong> their score and their answers marked right or wrong, plus the AI comments on paragraph answers. The correct answers are <em>not</em> shown.</li>
+                <li><strong>Full review:</strong> also shows the correct answers and reference text — anyone who sees it sees the answer key.</li>
+                <li><strong>Available For (hours):</strong> how long after the form was accepted the results can still be seen (0 = no limit). Keep it short so old results can't be reused for the next renewal.</li>
+                <li>Both settings apply straight away, also to forms already sent. Results are never shown for rejected or unfinished forms.</li>
+            </ul>
+
             <h3>3. Building Questions</h3>
             <ul>
                 <li><strong>Points:</strong> Assign a point value to every question (default is 1).</li>
@@ -244,7 +254,7 @@ const helpContent = {
             <h3>Template Types</h3>
             <ul>
                 <li><strong>Expiring Skills:</strong> The primary notification listing all due competencies. Drag the <strong>KB Refresher Link</strong> chip into a Skill Row to include the skill's linked Knowledge Base document (set on the Skills page) — it renders blank automatically for skills with no document linked.</li>
-                <li><strong>Form Accepted:</strong> Sent when a Live Form submission is approved.</li>
+                <li><strong>Form Accepted:</strong> Sent when a Live Form submission is approved. Drag <strong>Results Link</strong> and <strong>Results Until</strong> in to tell the member where and until when they can see their results — both are blank when the form doesn't show results to members.</li>
                 <li><strong>Form Rejected:</strong> Sent when a submission fails. Includes logic for "Retry Links" if a new attempt was generated.</li>
                 <li><strong>Survey Invitations:</strong> Sent when an anonymous survey is published or a reminder is triggered.</li>
                 <li><strong>New User:</strong> Sent when an admin creates a new user account — includes the temporary password.</li>
@@ -259,7 +269,8 @@ const helpContent = {
                 <li><code>{{resetlink}}</code>: In the Forgot Password template, inserts a clickable "Reset link" anchor pointing to the 30-minute reset page.</li>
                 <li><code>{{password}}</code>: In New User and Password Reset templates, inserts the temporary password.</li>
                 <li><code>{{custom_comment}}</code>: Inserts the specific feedback you wrote during the review process.</li>
-                <li><code>{{url}}</code>: In rejection templates, this inserts the <strong>new</strong> link for the retry attempt.</li>
+                <li><code>{{url}}</code>: In rejection templates, this inserts the <strong>new</strong> link for the retry attempt. In the accepted template, it inserts the member's results link.</li>
+                <li><code>{{results_until}}</code>: In the accepted template, the date and time until which the member can see their results.</li>
                 <li><code>{{surveyLink}}</code>: In survey templates, this inserts the unique, anonymous access URL.</li>
             </ul>
         `
@@ -546,6 +557,7 @@ const helpContent = {
                 <li><strong>Tracking:</strong> Your progress and submission are tracked. Ensure the name displayed matches your own.</li>
                 <li><strong>Required Fields:</strong> Questions marked with a red asterisk (*) must be answered to submit.</li>
                 <li><strong>Attempts:</strong> Note the 'Max Attempts' allowed. If you fail to meet the passing threshold, the attempt is logged, and you may be prompted to try again immediately.</li>
+                <li><strong>Your results:</strong> for some forms, after you pass you can reopen this link to see your score and answers, until the time shown on the page. After that the results are no longer available.</li>
             </ul>
         `
     },

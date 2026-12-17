@@ -120,7 +120,8 @@ router.post("/", hasRole("admin"), validateForm, async (req, res) => {
   if (config.appMode === 'demo') return res.status(403).json({ error: 'Disabled in demo mode.' });
   try {
     const { name, status, intro, structure } = req.body;
-    const id = await formsService.createForm(name, status, intro, structure);
+    // Scoring and member-results settings are saved with the new form (picked from req.body by the service).
+    const id = await formsService.createForm(name, status, intro, structure, req.body);
     const newForm = await formsService.getFormById(id);
     const actor = (req.apiKeyUser || req.session?.user)?.name || 'Unknown';
     await db.logEvent(actor, "Forms", "Created Form", {
@@ -128,6 +129,8 @@ router.post("/", hasRole("admin"), validateForm, async (req, res) => {
       formName: name,
       questionCount: structure.length,
       status: status ? "Active" : "Draft",
+      memberResultsView: newForm?.member_results_view,
+      memberResultsHours: newForm?.member_results_hours,
     });
     res.json(newForm);
   } catch (e) {
@@ -145,6 +148,8 @@ router.put("/:id", hasRole("admin"), validateForm, async (req, res) => {
       formName: req.body.name || "N/A",
       updateType: req.body.structure ? "Full Content Edit" : "Status Change",
       newStatus: req.body.status !== undefined ? (req.body.status ? "Enabled" : "Disabled") : "Unchanged",
+      ...(req.body.member_results_view !== undefined && { memberResultsView: req.body.member_results_view }),
+      ...(req.body.member_results_hours !== undefined && { memberResultsHours: req.body.member_results_hours }),
     });
     res.json({ success: true });
   } catch (e) {
@@ -182,6 +187,11 @@ router.get("/:id/export", hasRole("admin"), async (req, res) => {
       name: form.name,
       intro: form.intro,
       status: form.status,
+      min_score: form.min_score,
+      min_score_type: form.min_score_type,
+      max_tries: form.max_tries,
+      member_results_view: form.member_results_view,
+      member_results_hours: form.member_results_hours,
       structure: form.structure,
     };
     res.send(JSON.stringify(exportData, null, 2));
@@ -199,7 +209,15 @@ router.post("/import", hasRole("admin"), upload.single("formFile"), async (req, 
     if (!data.name || !Array.isArray(data.structure)) {
       throw new Error("Invalid form structure file.");
     }
-    const id = await formsService.createForm(data.name, data.status, data.intro, data.structure);
+    // Older export files have no settings - the service keeps the column defaults then.
+    const settings = {
+      min_score: Number.isFinite(Number(data.min_score)) && data.min_score !== null && data.min_score !== "" ? Number(data.min_score) : undefined,
+      min_score_type: ["number", "percentage"].includes(data.min_score_type) ? data.min_score_type : undefined,
+      max_tries: parseInt(data.max_tries, 10) >= 1 ? parseInt(data.max_tries, 10) : undefined,
+      member_results_view: ["none", "answers", "full"].includes(data.member_results_view) ? data.member_results_view : undefined,
+      member_results_hours: parseInt(data.member_results_hours, 10) >= 0 ? Math.min(parseInt(data.member_results_hours, 10), 8760) : undefined,
+    };
+    const id = await formsService.createForm(data.name, data.status, data.intro, data.structure, settings);
     const actor = (req.apiKeyUser || req.session?.user)?.name || 'Unknown';
     await db.logEvent(actor, "Forms", "Form Imported", {
       formId: id,

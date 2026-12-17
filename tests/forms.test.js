@@ -7,6 +7,9 @@ jest.mock('../services/db', () => ({
 
 jest.mock('../services/forms-service', () => ({
     calculateFormScore: jest.fn(),
+    createForm: jest.fn().mockResolvedValue(42),
+    getFormById: jest.fn(),
+    updateForm: jest.fn().mockResolvedValue(),
 }));
 
 jest.mock('../middleware/auth', () => ({
@@ -119,5 +122,48 @@ describe('POST /api/forms/test-score (Scoring Simulator)', () => {
 
         expect(res.status).toBe(500);
         expect(res.body.error).toBe('boom');
+    });
+});
+
+describe('Form scoring and member-results settings', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const settings = {
+        min_score: 80, min_score_type: 'percentage', max_tries: 2,
+        member_results_view: 'answers', member_results_hours: 36,
+    };
+
+    it('POST /api/forms saves the settings with the new form', async () => {
+        formsService.getFormById.mockResolvedValue({ id: 42, name: 'F', ...settings });
+
+        const res = await request(app)
+            .post('/api/forms')
+            .send({ name: 'F', status: 0, intro: '', structure, ...settings });
+
+        expect(res.status).toBe(200);
+        expect(formsService.createForm).toHaveBeenCalledWith('F', 0, '', structure, expect.objectContaining(settings));
+        expect(db.logEvent).toHaveBeenCalledWith(expect.any(String), 'Forms', 'Created Form',
+            expect.objectContaining({ memberResultsView: 'answers', memberResultsHours: 36 }));
+    });
+
+    it('PUT /api/forms/:id logs a change to the member-results settings', async () => {
+        const res = await request(app)
+            .put('/api/forms/42')
+            .send({ name: 'F', member_results_view: 'full', member_results_hours: 0 });
+
+        expect(res.status).toBe(200);
+        expect(formsService.updateForm).toHaveBeenCalledWith('42', expect.objectContaining({ member_results_view: 'full' }));
+        expect(db.logEvent).toHaveBeenCalledWith(expect.any(String), 'Forms', 'Updated Form',
+            expect.objectContaining({ memberResultsView: 'full', memberResultsHours: 0 }));
+    });
+
+    it('GET /api/forms/:id/export includes the settings', async () => {
+        formsService.getFormById.mockResolvedValue({ id: 42, name: 'F', intro: '', status: 1, structure: [], ...settings });
+
+        const res = await request(app).get('/api/forms/42/export');
+
+        expect(res.status).toBe(200);
+        const body = JSON.parse(res.text);
+        expect(body).toMatchObject(settings);
     });
 });

@@ -125,6 +125,22 @@
                                         <input type="number" id="maxTries" style="width:100%;" min="1" value="1" required>
                                     </div>
                                 </div>
+                                <div class="scoring-settings-row" style="margin-top:10px; background:var(--bg-body); padding:10px; border-radius:6px; border:1px solid var(--border-color);">
+                                    <div class="form-group" style="margin-bottom:0 !important; flex:2;">
+                                        <label style="margin-bottom:5px !important;" for="memberResultsView">Member Results View</label>
+                                        <select id="memberResultsView" style="width:100%;" onchange="syncMemberResultsHours()"
+                                            title="What a member sees when they reopen the link of a form they passed">
+                                            <option value="none">Not shown</option>
+                                            <option value="answers">Score &amp; own answers</option>
+                                            <option value="full">Full review (incl. correct answers)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0 !important; flex:1;">
+                                        <label style="margin-bottom:5px !important;" for="memberResultsHours">Available For (hours)</label>
+                                        <input type="number" id="memberResultsHours" style="width:100%;" min="0" max="8760" step="1" value="0"
+                                            title="Hours after the form was passed that the member can still see the results (0 = no limit)">
+                                    </div>
+                                </div>
                             </div>
 
                         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding-top: 10px;">

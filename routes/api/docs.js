@@ -438,11 +438,23 @@ const spec = {
             Form: {
                 type: 'object',
                 properties: {
-                    id: { type: 'integer' },
-                    title: { type: 'string' },
-                    skill_id: { type: 'integer' },
-                    questions: { type: 'array', items: { type: 'object' } },
-                    active: { type: 'integer', enum: [0, 1] }
+                    id: { type: 'integer', readOnly: true },
+                    public_id: { type: 'string', format: 'uuid', readOnly: true },
+                    name: { type: 'string', example: 'Pump Operations Refresher' },
+                    intro: { type: 'string', description: 'Rich-text (HTML) introduction shown above the questions' },
+                    status: { type: 'integer', enum: [0, 1], description: '1 = active' },
+                    structure: { type: 'array', items: { type: 'object' }, description: 'Questions (id, type, description, required, options, correctAnswer, points)' },
+                    min_score: { type: 'number', example: 80 },
+                    min_score_type: { type: 'string', enum: ['percentage', 'number'] },
+                    max_tries: { type: 'integer', minimum: 1, example: 3 },
+                    member_results_view: {
+                        type: 'string', enum: ['none', 'answers', 'full'], default: 'none',
+                        description: 'What a member sees when they reopen the link of a form they passed: none; answers (score and their own answers marked right or wrong, no correct answers); full (also the correct answers and reference text). Read from the current form, so a change applies to forms already sent.'
+                    },
+                    member_results_hours: {
+                        type: 'integer', minimum: 0, maximum: 8760, default: 0,
+                        description: 'Hours after the form was accepted that the member can still see the results. 0 = no limit.'
+                    }
                 }
             },
             LiveForm: {
@@ -1926,10 +1938,67 @@ const spec = {
                 }
             }
         },
+        '/api/live-forms/result/{code}': {
+            get: {
+                tags: ['Live Forms'],
+                summary: 'Member results of a passed form (public, by access code)',
+                description: 'Public endpoint used by the member form page. The access code from the emailed form link is the credential. Returns the results only when the form is accepted, its form template allows member results (`member_results_view` not `none`) and the time limit (`member_results_hours`, counted from acceptance) has not run out. Contact details and internal review flags are never included. At the `answers` level the correct answers and reference text are removed, and each choice question carries `answerMarks` (the member\'s choices mapped to right/wrong). Logs "Form Results Viewed". Rate-limited with the public submit limit.',
+                security: [],
+                parameters: [{ name: 'code', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+                responses: {
+                    200: {
+                        description: 'Results',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        level: { type: 'string', enum: ['answers', 'full'] },
+                                        availableUntil: { type: 'string', format: 'date-time', nullable: true, description: 'null = no time limit' },
+                                        name: { type: 'string' },
+                                        intro: { type: 'string' },
+                                        member: { type: 'string' },
+                                        skill: { type: 'string' },
+                                        structure: { type: 'array', items: { type: 'object' } },
+                                        submittedData: { type: 'object' },
+                                        submittedAt: { type: 'string', format: 'date-time' },
+                                        acceptedAt: { type: 'string', format: 'date-time' },
+                                        ai_feedback: { type: 'object', description: 'Per paragraph question: { score, reason }' },
+                                        achieved_score: { type: 'number' },
+                                        max_score: { type: 'number' },
+                                        min_score: { type: 'number' },
+                                        min_score_type: { type: 'string', enum: ['percentage', 'number'] },
+                                        tries: { type: 'integer' },
+                                        max_tries: { type: 'integer' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    403: {
+                        description: 'Results not available',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        error: { type: 'string' },
+                                        reason: { type: 'string', enum: ['not_accepted', 'disabled', 'expired'] },
+                                        resultsExpiredAt: { type: 'string', format: 'date-time', description: 'Only when reason is expired' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    404: { description: 'Unknown access code' }
+                }
+            }
+        },
         '/api/live-forms/accept/{id}': {
             post: {
                 tags: ['Live Forms'],
                 summary: 'Accept a submitted form and optionally notify the member',
+                description: 'When the form allows member results and they are still available, the accepted templates\' `{{url}}` placeholder is filled with the member\'s results link and `{{results_until}}` with the deadline (both empty otherwise). Without a saved template, the default message includes the link.',
                 parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
                 requestBody: {
                     required: true,

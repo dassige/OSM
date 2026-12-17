@@ -295,7 +295,7 @@ All rate limits are per-IP. The configurable limits below apply to unauthenticat
   * `RATE_LIMIT_MFA_MAX` / `RATE_LIMIT_MFA_WINDOW_MIN`: MFA code verification attempts (default: max=5, window=5 min).
   * `RATE_LIMIT_FORGOT_MAX` / `RATE_LIMIT_FORGOT_WINDOW_MIN`: Password-reset requests (default: max=3, window=30 min).
   * `RATE_LIMIT_API_MAX` / `RATE_LIMIT_API_WINDOW_MIN`: Authenticated API requests (default: max=300, window=1 min).
-  * `RATE_LIMIT_PUBLIC_SUBMIT_MAX` / `RATE_LIMIT_PUBLIC_SUBMIT_WINDOW_MIN`: Unauthenticated live-form access and survey submission endpoints. Applied per IP to member-facing routes (`/api/live-forms/access/`, `/api/live-forms/submit/`, `/api/live-surveys/`, plus the Quiz Games join-code lookup and the one-time Score-based quiz submission). Set high enough to allow a whole crew to submit simultaneously. (default: max=30, window=5 min).
+  * `RATE_LIMIT_PUBLIC_SUBMIT_MAX` / `RATE_LIMIT_PUBLIC_SUBMIT_WINDOW_MIN`: Unauthenticated live-form access and survey submission endpoints. Applied per IP to member-facing routes (`/api/live-forms/access/`, `/api/live-forms/submit/`, `/api/live-forms/result/`, `/api/live-surveys/`, plus the Quiz Games join-code lookup and the one-time Score-based quiz submission). Set high enough to allow a whole crew to submit simultaneously. (default: max=30, window=5 min).
   * `RATE_LIMIT_LIVE_QUIZ_MAX` / `RATE_LIMIT_LIVE_QUIZ_WINDOW_MIN`: Unauthenticated Timed Quiz live-play endpoints (`GET /api/live-quiz/play/{code}`, `GET /api/live-quiz/team-play/{code}`, and their `/live-answer` submission). A live Timed quiz refetches state on every host action (question started/revealed/leaderboard shown) for every joined player, and a whole crew often plays from the same station IP, so this needs a much higher ceiling than a one-off form/survey submission — the `RATE_LIMIT_PUBLIC_SUBMIT_*` limit is too tight for this traffic pattern and will surface as "Too many submission attempts" mid-game if reused. (default: max=300, window=1 min).
   * `RATE_LIMIT_PUBLIC_BOOKING_MAX` / `RATE_LIMIT_PUBLIC_BOOKING_WINDOW_MIN`: Unauthenticated Booking Events public endpoints (`/api/live-bookings/`) — viewing an event, picking a name on a general link, booking, changing and cancelling a slot. A crew often books from the same station Wi-Fi with several requests per member, so this is higher than `RATE_LIMIT_PUBLIC_SUBMIT_*`. (default: max=150, window=5 min).
 
@@ -406,6 +406,7 @@ The application includes a self-contained form system designed to replace extern
 
       * Go to **Manage Forms**.
       * Build your questionnaire (Text, Yes/No, Checkboxes).
+      * Optional — **Member Results View**: lets a member who passed reopen their form link and see their results, read-only. *Score & own answers* shows their score and answers marked right/wrong (no correct answers); *Full review* also shows the correct answers. **Available For (hours)** limits how long after acceptance the results can be seen (0 = no limit), so old results can't be reused for the next renewal. Both settings are read from the current form, so they also apply to forms already sent. Served by the public `GET /api/live-forms/result/:code`.
       * Save and copy the **Public Link** (🔗).
 
 2.  **Link to a Skill:**
@@ -424,7 +425,8 @@ The application includes a self-contained form system designed to replace extern
       * Go to **Live Forms**.
       * Filter by Status (Open/Submitted) or Date.
       * **Review:** Click the Eye icon to see the member's answers.
-      * **Archive:** Accepted records have an Archive icon directly in the list, so they can be archived without opening the review page.
+      * **Archive:** Accepted records have an Archive icon directly in the list, so they can be archived without opening the review page. Archiving does not hide a member's results.
+      * **Accept notification:** when the form shows results to members, the Form Accepted template's `{{url}}` is the member's results link and `{{results_until}}` the deadline (both blank otherwise).
       * **Maintenance:** Use **Purge Filtered** to clean up old records or **Download JSON** for offline archiving.
       * **Export PDF:** Downloads a PDF report of every record matching the current filters (all pages, in the table's sort order), generated server-side via `POST /api/reports/pdf`.
 
@@ -572,7 +574,7 @@ These examples provide structured logic for the `mailer.js` and `whatsapp-servic
 
   * `template_skills.json`: Primary reminders for expiring competencies, including logic for both `row` (with URL) and `rowNoUrl` (for in-person training).
 
-  * `template_accepted.json` / `template_rejected.json`: Automated feedback loops for admin reviews of member submissions, utilizing the `{{custom_comment}}` and `{{url}}` retry variables.
+  * `template_accepted.json` / `template_rejected.json`: Automated feedback loops for admin reviews of member submissions, utilizing the `{{custom_comment}}` and `{{url}}` variables (`{{url}}` is the retry link in the rejected template and the member's results link in the accepted one, which can also use `{{results_until}}`).
 
   * `template_surveys.json`: Dynamic invitations for Anonymous Surveys, utilizing the `{{surveyLink}}` variable.
 

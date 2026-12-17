@@ -6,6 +6,23 @@ const { aiConfig } = require("../config");
 const logger = require("./logger");
 const { sanitizeRichText, sanitizeQuestionStructure } = require("./html-sanitizer");
 
+// Scoring and member-results settings of a form. Only the keys present in `data`
+// are returned, so a partial update leaves the other columns alone.
+const FORM_SETTING_COLUMNS = [
+  "min_score",
+  "min_score_type",
+  "max_tries",
+  "member_results_view",
+  "member_results_hours",
+];
+function pickFormSettings(data = {}) {
+  const out = {};
+  for (const col of FORM_SETTING_COLUMNS) {
+    if (data[col] !== undefined && data[col] !== null) out[col] = data[col];
+  }
+  return out;
+}
+
 async function getAllForms() {
   const database = await db.initDB();
   return await database.all(
@@ -31,9 +48,6 @@ async function importBulkForms(formsArray) {
   await database.exec("BEGIN TRANSACTION");
   try {
     await database.run("DELETE FROM forms");
-    const stmt = await database.prepare(
-      `INSERT INTO forms (public_id, name, status, intro, structure, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-    );
     for (const f of formsArray) {
       const structure =
         typeof f.structure === "string"
@@ -43,16 +57,21 @@ async function importBulkForms(formsArray) {
       const pubId = f.public_id || crypto.randomUUID();
       const status = f.status !== undefined ? f.status : 0;
       const createdAt = f.created_at || new Date().toISOString();
-      await stmt.run(
+      // Scoring and member-results settings travel with the export - without them
+      // every imported form fell back to the column defaults.
+      const settings = pickFormSettings(f);
+      const cols = ["public_id", "name", "status", "intro", "structure", "created_at", ...Object.keys(settings)];
+      await database.run(
+        `INSERT INTO forms (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
         pubId,
         f.name,
         status,
         sanitizeRichText(f.intro || ""),
         structureStr,
         createdAt,
+        ...Object.values(settings),
       );
     }
-    await stmt.finalize();
     await database.exec("COMMIT");
     return true;
   } catch (e) {
@@ -90,19 +109,24 @@ async function getFormById(id) {
   return form;
 }
 
-async function createForm(name, status = 0, intro = "", structure = []) {
+// `settings` may carry min_score, min_score_type, max_tries, member_results_view and
+// member_results_hours. Any left out take the column defaults.
+async function createForm(name, status = 0, intro = "", structure = [], settings = {}) {
   const database = await db.initDB();
   // H-04/N-XSS-1: sanitize rich text at write time so every consumer of this
   // form (forms-view.html's public rendering, exports, reports) reads safe HTML.
   const jsonStructure = JSON.stringify(sanitizeQuestionStructure(structure));
   const publicId = crypto.randomUUID();
+  const extra = pickFormSettings(settings);
+  const cols = ["public_id", "name", "status", "intro", "structure", ...Object.keys(extra)];
   const result = await database.run(
-    `INSERT INTO forms (public_id, name, status, intro, structure) VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO forms (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
     publicId,
     name,
     status ? 1 : 0,
-    sanitizeRichText(intro),
+    sanitizeRichText(intro || ""),
     jsonStructure,
+    ...Object.values(extra),
   );
   return result.lastID;
 }
@@ -117,6 +141,8 @@ async function updateForm(id, data) {
     min_score,
     min_score_type,
     max_tries,
+    member_results_view,
+    member_results_hours,
   } = data;
   const updates = [];
   const params = [];
@@ -147,6 +173,14 @@ async function updateForm(id, data) {
   if (max_tries !== undefined) {
     updates.push("max_tries = ?");
     params.push(max_tries);
+  }
+  if (member_results_view !== undefined) {
+    updates.push("member_results_view = ?");
+    params.push(member_results_view);
+  }
+  if (member_results_hours !== undefined) {
+    updates.push("member_results_hours = ?");
+    params.push(member_results_hours);
   }
 
   if (updates.length === 0) return;
@@ -395,6 +429,7 @@ async function getLiveFormByCode(code) {
         SELECT lf.*, 
                f.name as form_name, f.intro, f.structure, 
                f.max_tries, f.min_score, f.min_score_type,
+               f.member_results_view, f.member_results_hours,
                m.name as member_name, m.email as member_email,
                m.rank as member_rank, m.first_name as member_first_name, m.last_name as member_last_name,
                s.name as skill_name
@@ -453,6 +488,7 @@ async function getLiveFormSubmission(id) {
         SELECT lf.*, 
                f.name as form_name, f.intro, f.structure, 
                f.max_tries, f.min_score, f.min_score_type, lf.ai_feedback,
+               f.member_results_view, f.member_results_hours,
                m.name as member_name, m.email as member_email, m.mobile as member_mobile, m.notificationPreference as member_prefs,
                m.rank as member_rank, m.first_name as member_first_name, m.last_name as member_last_name,
                s.name as skill_name
@@ -633,7 +669,110 @@ async function incrementTries(id) {
   );
 }
 
+// ── Member results view ─────────────────────────────────────────────────────
+// A member who passed a form can reopen its link and see their results, when the
+// form allows it. The view level and time limit are read from the current form
+// (not the copy taken when the form was sent), so changing them applies to forms
+// already sent. The time limit counts from when the form was accepted.
+
+const MEMBER_RESULTS_LEVELS = new Set(["answers", "full"]);
+
+/**
+ * Whether the member may see the results of a live form.
+ * @param {object} liveForm row from getLiveFormByCode / getLiveFormSubmission
+ * @param {number} [now] epoch ms, for tests
+ * @returns {{ available: boolean, reason: string|null, level: string, availableUntil: string|null }}
+ *   reason: 'not_accepted' | 'disabled' | 'expired' | null
+ */
+function getMemberResultsAccess(liveForm, now = Date.now()) {
+  const level = MEMBER_RESULTS_LEVELS.has(liveForm?.member_results_view)
+    ? liveForm.member_results_view
+    : "none";
+  const hours = Math.max(0, parseInt(liveForm?.member_results_hours, 10) || 0);
+
+  let availableUntil = null;
+  if (hours > 0) {
+    const acceptedAt = Date.parse(liveForm?.form_reviewed_datetime || "");
+    // No acceptance time on record: with a time limit set, treat it as expired.
+    availableUntil = Number.isNaN(acceptedAt)
+      ? new Date(0).toISOString()
+      : new Date(acceptedAt + hours * 3600 * 1000).toISOString();
+  }
+
+  let reason = null;
+  if (!liveForm || liveForm.form_status !== "accepted") reason = "not_accepted";
+  else if (level === "none") reason = "disabled";
+  else if (availableUntil && Date.parse(availableUntil) <= now) reason = "expired";
+
+  return { available: reason === null, reason, level, availableUntil };
+}
+
+/**
+ * The results payload shown to the member. Built for a public, unauthenticated
+ * caller: no contact details, no internal review flags, and at the 'answers' level
+ * no correct answers or reference text.
+ */
+async function buildMemberResults(liveForm, access) {
+  const structure = Array.isArray(liveForm.structure) ? liveForm.structure : [];
+  const submitted = liveForm.form_submitted_data && typeof liveForm.form_submitted_data === "object"
+    ? liveForm.form_submitted_data
+    : {};
+  const { maximum } = await calculateFormScore(structure, submitted, true);
+
+  let aiFeedback = liveForm.ai_feedback;
+  if (typeof aiFeedback === "string") {
+    try { aiFeedback = JSON.parse(aiFeedback); } catch (e) { aiFeedback = {}; }
+  }
+  const feedback = {};
+  for (const [fieldId, fb] of Object.entries(aiFeedback || {})) {
+    if (fb && typeof fb === "object") feedback[fieldId] = { score: fb.score, reason: fb.reason };
+  }
+
+  const showAnswers = access.level === "full";
+  const memberStructure = structure.map((field) => {
+    const { correctAnswer, ...rest } = field;
+    if (!showAnswers) {
+      // Right/wrong marks for the choice questions are worked out here, so the
+      // correct answers never reach the browser.
+      const sub = submitted[field.id] ?? submitted[`${field.id}[]`];
+      const subArr = (Array.isArray(sub) ? sub : [sub])
+        .filter((v) => v !== undefined && v !== null && v !== "")
+        .map((v) => String(v).trim());
+      const corrArr = (Array.isArray(correctAnswer) ? correctAnswer : [correctAnswer])
+        .filter((v) => v !== undefined && v !== null)
+        .map((v) => String(v).trim());
+      if (field.type !== "text_multi") {
+        rest.answerMarks = Object.fromEntries(subArr.map((v) => [v, corrArr.includes(v)]));
+      }
+      return rest;
+    }
+    return { ...rest, correctAnswer };
+  });
+
+  return {
+    level: access.level,
+    availableUntil: access.availableUntil,
+    name: liveForm.form_name,
+    intro: liveForm.intro,
+    structure: memberStructure,
+    member: null, // filled in by the route (it owns the name formatting)
+    skill: liveForm.skill_name,
+    submittedData: submitted,
+    submittedAt: liveForm.form_submitted_datetime,
+    acceptedAt: liveForm.form_reviewed_datetime,
+    ai_feedback: feedback,
+    achieved_score: liveForm.current_score,
+    max_score: maximum,
+    min_score: liveForm.min_score,
+    min_score_type: liveForm.min_score_type,
+    tries: liveForm.tries,
+    max_tries: liveForm.max_tries,
+  };
+}
+
 module.exports = {
+  getMemberResultsAccess,
+  buildMemberResults,
   getAllForms,
   getAllFormsFull,
   importBulkForms,

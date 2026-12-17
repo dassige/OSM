@@ -151,3 +151,106 @@ describe('calculateFormScore', () => {
         });
     });
 });
+
+// ── Member results view ──────────────────────────────────────────────────────
+const { getMemberResultsAccess, buildMemberResults } = require('../services/forms-service');
+
+describe('getMemberResultsAccess', () => {
+    const ACCEPTED_AT = '2026-12-01T10:00:00.000Z';
+    const acceptedMs = Date.parse(ACCEPTED_AT);
+    const base = {
+        form_status: 'accepted',
+        form_reviewed_datetime: ACCEPTED_AT,
+        member_results_view: 'answers',
+        member_results_hours: 36,
+    };
+
+    it('is available inside the time limit, counted from acceptance', () => {
+        const a = getMemberResultsAccess(base, acceptedMs + 35 * 3600 * 1000);
+        expect(a.available).toBe(true);
+        expect(a.level).toBe('answers');
+        expect(a.availableUntil).toBe('2026-12-02T22:00:00.000Z');
+    });
+
+    it('is expired once the time limit has passed', () => {
+        const a = getMemberResultsAccess(base, acceptedMs + 36 * 3600 * 1000);
+        expect(a.available).toBe(false);
+        expect(a.reason).toBe('expired');
+        expect(a.availableUntil).toBe('2026-12-02T22:00:00.000Z');
+    });
+
+    it('has no deadline when the limit is 0', () => {
+        const a = getMemberResultsAccess({ ...base, member_results_hours: 0 }, acceptedMs + 9999 * 3600 * 1000);
+        expect(a.available).toBe(true);
+        expect(a.availableUntil).toBeNull();
+    });
+
+    it('is disabled when the form shows no results (or the form template is gone)', () => {
+        expect(getMemberResultsAccess({ ...base, member_results_view: 'none' }).reason).toBe('disabled');
+        expect(getMemberResultsAccess({ ...base, member_results_view: null }).reason).toBe('disabled');
+        expect(getMemberResultsAccess({ ...base, member_results_view: 'bogus' }).level).toBe('none');
+    });
+
+    it.each(['sent', 'submitted', 'rejected', 'disabled'])('is not available for a %s form', (status) => {
+        const a = getMemberResultsAccess({ ...base, form_status: status }, acceptedMs);
+        expect(a.available).toBe(false);
+        expect(a.reason).toBe('not_accepted');
+    });
+
+    it('treats a missing acceptance time as expired when a limit is set', () => {
+        const a = getMemberResultsAccess({ ...base, form_reviewed_datetime: null });
+        expect(a.available).toBe(false);
+        expect(a.reason).toBe('expired');
+    });
+});
+
+describe('buildMemberResults', () => {
+    const liveForm = {
+        form_name: 'Pump Ops',
+        intro: '<p>Intro</p>',
+        skill_name: 'Pumps',
+        member_email: 'secret@example.com',
+        member_mobile: '021000000',
+        structure: [
+            { id: 'q1', type: 'radio', points: 1, options: ['A', 'B'], correctAnswer: 'A', description: 'Pick' },
+            { id: 'q2', type: 'checkboxes', points: 2, options: ['X', 'Y', 'Z'], correctAnswer: ['X', 'Y'], description: 'Tick' },
+            { id: 'q3', type: 'text_multi', points: 3, correctAnswer: 'Rubric text', description: 'Explain' },
+        ],
+        form_submitted_data: { q1: 'B', 'q2[]': ['X', 'Z'], q3: 'My answer' },
+        ai_feedback: JSON.stringify({ q3: { score: 2, reason: 'Good', reviewSuggested: true } }),
+        current_score: 3,
+        min_score: 50,
+        min_score_type: 'percentage',
+        tries: 1,
+        max_tries: 3,
+        form_submitted_datetime: '2026-12-01T09:59:00.000Z',
+        form_reviewed_datetime: '2026-12-01T10:00:00.000Z',
+    };
+
+    it('at the "answers" level, sends right/wrong marks but no correct answers', async () => {
+        const r = await buildMemberResults(liveForm, { level: 'answers', availableUntil: '2026-12-03T10:00:00.000Z' });
+        const json = JSON.stringify(r);
+        expect(json).not.toMatch(/correctAnswer/);
+        expect(json).not.toMatch(/Rubric text/);
+        expect(r.structure[0].answerMarks).toEqual({ B: false });
+        expect(r.structure[1].answerMarks).toEqual({ X: true, Z: false });
+        expect(r.structure[2].answerMarks).toBeUndefined();
+        expect(r.max_score).toBe(6);
+        expect(r.availableUntil).toBe('2026-12-03T10:00:00.000Z');
+    });
+
+    it('at the "full" level, includes the correct answers', async () => {
+        const r = await buildMemberResults(liveForm, { level: 'full', availableUntil: null });
+        expect(r.structure[0].correctAnswer).toBe('A');
+        expect(r.structure[2].correctAnswer).toBe('Rubric text');
+        expect(r.structure[0].answerMarks).toBeUndefined();
+    });
+
+    it('never includes contact details or the internal review flag', async () => {
+        const r = await buildMemberResults(liveForm, { level: 'full', availableUntil: null });
+        const json = JSON.stringify(r);
+        expect(json).not.toMatch(/secret@example.com/);
+        expect(json).not.toMatch(/021000000/);
+        expect(r.ai_feedback).toEqual({ q3: { score: 2, reason: 'Good' } });
+    });
+});

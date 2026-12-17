@@ -515,6 +515,14 @@
                 try {
                     const res = await fetch(`/api/live-forms/access/${code}`);
                     const data = await res.json();
+                    // Member results view: a passed form whose results the member may still see.
+                    if (!res.ok && data.resultsAvailable) {
+                        await loadMemberResults(code);
+                        return;
+                    }
+                    if (!res.ok && data.resultsExpiredAt) {
+                        throw new Error(`${data.error}. Your results were available until ${formatAppDateTime(data.resultsExpiredAt)}.`);
+                    }
                     if (!res.ok) throw new Error(data.error);
 
                     const publicHeader = document.createElement('div');
@@ -554,6 +562,70 @@
                 } catch (e) { showError(e.message); }
             } else showError("No form specified.");
         });
+
+        function formatAppDateTime(iso) {
+            if (!iso) return '';
+            return new Date(iso).toLocaleString(appLocale, {
+                timeZone: appTimezone,
+                year: 'numeric', month: 'long', day: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            });
+        }
+
+        // Member results view: read-only results of a form the member passed. Same
+        // rendering as the admin review, without the admin details and actions. At the
+        // "answers" level the server sends no correct answers, only right/wrong marks
+        // for the member's own choices.
+        async function loadMemberResults(code) {
+            const res = await fetch(`/api/live-forms/result/${encodeURIComponent(code)}`);
+            const data = await res.json();
+            if (!res.ok) {
+                const until = data.resultsExpiredAt ? ` Your results were available until ${formatAppDateTime(data.resultsExpiredAt)}.` : '';
+                throw new Error((data.error || 'Results not available.') + until);
+            }
+            reviewData = data;
+            document.body.classList.add('review-mode', 'member-results-mode');
+
+            const scorePct = data.max_score > 0 ? (data.achieved_score / data.max_score * 100).toFixed(1) : 0;
+            let reqPoints, reqPct;
+            if (data.min_score_type === 'percentage') {
+                reqPct = data.min_score;
+                reqPoints = (data.max_score * (data.min_score / 100)).toFixed(1);
+            } else {
+                reqPoints = data.min_score;
+                reqPct = data.max_score > 0 ? (data.min_score / data.max_score * 100).toFixed(1) : 0;
+            }
+
+            const headerPanel = document.createElement('div');
+            headerPanel.style.cssText = "background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px; padding:20px; margin-bottom:30px; box-shadow: 0 2px 8px var(--shadow);";
+            headerPanel.innerHTML = `
+                <p style="margin:0 0 12px 0; font-size:0.9em; color:var(--text-muted); text-transform:uppercase; font-weight:bold;">Your Results</p>
+                <div class="review-info-grid">
+                    <div>
+                        <p style="margin:5px 0;"><strong>Member:</strong> ${esc(data.member)}</p>
+                        <p style="margin:5px 0;"><strong>Skill:</strong> ${esc(data.skill)}</p>
+                        <p style="margin:5px 0;"><strong>Status:</strong> <span style="color:var(--success); font-weight:bold; text-transform:uppercase;">Accepted</span></p>
+                    </div>
+                    <div class="review-info-grid-right">
+                        <p style="margin:5px 0;"><strong>Achieved:</strong> ${esc(data.achieved_score)} / ${esc(data.max_score)} points (${scorePct}%)</p>
+                        <p style="margin:5px 0;"><strong>Required:</strong> ${esc(reqPoints)} pts (${esc(reqPct)}%)</p>
+                        <p style="margin:5px 0;"><strong>Attempt:</strong> ${esc(data.tries)} of ${esc(data.max_tries)}</p>
+                    </div>
+                </div>
+                <div style="margin-top:15px; padding-top:10px; border-top:1px dashed var(--border-color); font-size:0.85em; color:var(--text-muted); text-align:center;">
+                    Submission Date: ${esc(formatAppDateTime(data.submittedAt))}
+                    ${data.availableUntil ? `<br><strong>Results available until ${esc(formatAppDateTime(data.availableUntil))}</strong>` : ''}
+                </div>
+                <div style="margin-top:15px; padding-top:10px; border-top:1px dashed var(--border-color); font-size:0.8em; color:var(--text-muted); font-style:italic; text-align:center;">
+                    The answers shown are from your last attempt.${data.level === 'answers' ? ' Your answers are marked right or wrong; the correct answers are not shown.' : ''}
+                </div>`;
+            document.querySelector('.form-header').insertBefore(headerPanel, document.getElementById('formName'));
+
+            document.title = `${data.name} - Your Results`;
+            renderForm(data);
+            fillForm(data.submittedData);
+            disableForm();
+        }
 
         function renderForm(form, isPreview = false) {
             document.getElementById('loading').style.display = 'none';
@@ -632,6 +704,10 @@
                 const corrArr = (Array.isArray(correct) ? correct : [correct]).filter(v => v !== undefined && v !== null).map(v => String(v).trim());
                 const elements = document.querySelectorAll(`[name="${field.id}"], [name="${field.id}[]"]`);
                 const isUnanswered = subArr.length === 0;
+                // Member results view at the "answers" level: no correct answers, only
+                // the server's right/wrong mark for each of the member's choices.
+                const marks = field.answerMarks;
+                const hideReference = reviewData.level === 'answers';
 
                 elements.forEach(el => {
                     const label = el.closest('.option-label');
@@ -639,9 +715,9 @@
                         if (isUnanswered) el.classList.add('review-unanswered');
                         else {
                             const val = subArr[0]; el.value = val;
-                            const isCorrect = corrArr.includes(val);
+                            const isCorrect = marks ? !!marks[val] : corrArr.includes(val);
                             el.style.backgroundColor = isCorrect ? "#d4edda" : "#f8d7da";
-                            if (!isCorrect) {
+                            if (!isCorrect && !hideReference) {
                                 const refBox = document.createElement('div'); refBox.className = 'reference-box';
                                 refBox.innerHTML = `<strong>Correct Answer:</strong> ${corrArr.join(', ')}`;
                                 el.parentNode.appendChild(refBox);
@@ -652,9 +728,10 @@
                         if (isUnanswered) label.classList.add('review-unanswered');
                         else if (subArr.includes(val)) {
                             el.checked = true;
-                            label.classList.add(corrArr.includes(val) ? 'review-correct' : 'review-wrong');
+                            const isCorrect = marks ? !!marks[val] : corrArr.includes(val);
+                            label.classList.add(isCorrect ? 'review-correct' : 'review-wrong');
                         }
-                        if (corrArr.includes(val) && !subArr.includes(val)) label.classList.add('expected-border');
+                        if (!hideReference && corrArr.includes(val) && !subArr.includes(val)) label.classList.add('expected-border');
                     }
                     if (el.type !== 'textarea') {
                         const val = String(el.value).trim();
@@ -667,10 +744,12 @@
                     if (ta) {
                         if (isUnanswered) ta.classList.add('review-unanswered');
                         else ta.value = subArr.join('\n');
-                        const refBox = document.createElement('div');
-                        refBox.className = 'reference-box';
-                        refBox.innerHTML = `<strong>Reference:</strong><br>${corrArr.join(', ')}`;
-                        ta.parentNode.appendChild(refBox);
+                        if (!hideReference) {
+                            const refBox = document.createElement('div');
+                            refBox.className = 'reference-box';
+                            refBox.innerHTML = `<strong>Reference:</strong><br>${corrArr.join(', ')}`;
+                            ta.parentNode.appendChild(refBox);
+                        }
 
                         if (reviewData.ai_feedback && reviewData.ai_feedback[field.id]) {
                             const aiData = reviewData.ai_feedback[field.id];
@@ -759,7 +838,12 @@
                     <p style="color:#555; margin-bottom:20px;">
                         ${isSuccess ? 'Your competency has been automatically verified.' : 'Max attempts used. Your status will be reviewed by the administrator.'}
                     </p>
-                    <button onclick="window.close()" style="padding:10px 20px; border:none; background:#6c757d; color:white; border-radius:4px; cursor:pointer;">Close Window</button>
+                    ${isSuccess && result.resultsAvailable ? `
+                    <p style="color:#555; margin-bottom:20px; font-size:0.9em;">
+                        You can see your results${result.resultsAvailableUntil ? ` until <strong>${esc(formatAppDateTime(result.resultsAvailableUntil))}</strong>` : ''}, also by reopening the link you received.
+                    </p>
+                    <button class="btn-primary" onclick="window.location.reload()" title="Open your score and answers for this form" style="margin-right:10px;">View My Results</button>` : ''}
+                    <button onclick="window.close()" title="Close this window" style="padding:10px 20px; border:none; background:#6c757d; color:white; border-radius:4px; cursor:pointer;">Close Window</button>
                 </div>`;
                     document.getElementById('formContent').style.display = 'block';
                 }

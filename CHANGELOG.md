@@ -2,6 +2,66 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.2.0] - 2026/12/18
+
+- feat: members can see their results after passing a live form
+
+A new per-form setting lets a member who passed a form reopen their form
+link and see their results, read-only, for a limited time.
+
+Form builder (Manage Forms)
+- Member Results View: Not shown (default) / Score & own answers /
+  Full review (incl. correct answers).
+- Available For (hours): how long after acceptance the results stay
+  visible (0 = no limit). Defaults to 48 when the view is first switched
+  on. Greyed out while the view is Not shown.
+- Read from the current form, not the copy taken when the form was sent,
+  so a change also applies to forms already sent.
+
+Member view (forms-view.html)
+- After a pass, the success screen shows "View My Results" and the
+  deadline. Reopening the link inside the window opens the results.
+- The page shows score, pass mark, attempt and deadline, then the
+  answers. No admin actions, contact details or "Review suggested" tags.
+- "Score & own answers": the member's choices are marked right/wrong.
+  Correct answers and reference text are removed on the server, so they
+  never reach the browser.
+- After the deadline, the link says until when the results were
+  available. Rejected, unfinished and Not shown forms keep the plain
+  "already submitted" message. Archiving doesn't hide the results.
+- The window counts from acceptance, so an admin acceptance starts a
+  new one.
+
+Backend
+- Migration 033: forms.member_results_view, forms.member_results_hours.
+- New public GET /api/live-forms/result/:code (public submit rate
+  limit, no login): 403 with reason not_accepted / disabled / expired.
+  Logs "Form Results Viewed" (actor System, no access code).
+- GET /access/:code and POST /submit/:code report resultsAvailable and
+  the deadline.
+- Accepted notification: {{url}} is the member's results link and
+  {{results_until}} the deadline, both blank when results aren't
+  available. New Results Link / Results Until chips in the Form Accepted
+  templates. Without a saved template, the default message includes the
+  link.
+
+Fixes
+- Turning a form's Active switch on or off wiped its intro and reset
+  Max Attempts to 1. On PUT, the validator no longer fills in defaults
+  for fields that weren't sent.
+- Creating a form, and single and bulk form imports, ignored the pass
+  mark and Max Attempts (they fell back to 70% / 3). Single-form export
+  now includes these settings.
+
+Docs and tests
+- OpenAPI (accurate Form schema, new endpoint), Postman, help.js,
+  README, UAT plan (T05-18..20, T06-22..26, T13-13, appendices A and B).
+- Jest tests for results access and payload, the result, access, submit
+  and accept routes, form settings, and validation (new
+  form-validation.test.js).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.10] - 2026/12/17
 
 - fix: PDF header says the Submitted filter includes reviewed records

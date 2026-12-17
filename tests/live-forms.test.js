@@ -16,7 +16,10 @@ jest.mock('../services/forms-service', () => ({
     submitLiveForm: jest.fn().mockResolvedValue(),
     calculateFormScore: jest.fn(),
     incrementTries: jest.fn().mockResolvedValue(),
-    createRetryLiveForm: jest.fn()
+    createRetryLiveForm: jest.fn(),
+    // Member results view - default: the form shows no results to members
+    getMemberResultsAccess: jest.fn().mockReturnValue({ available: false, reason: 'disabled', level: 'none', availableUntil: null }),
+    buildMemberResults: jest.fn()
 }));
 
 // We mock config since the submit/accept routes check app modes and AI settings
@@ -326,6 +329,158 @@ describe('Live Forms API Endpoints (Isolated)', () => {
 
             expect(res.status).toBe(200);
             expect(formsService.updateLiveFormStatus).toHaveBeenCalledWith('5', 'disabled');
+        });
+    });
+
+    // ─── Member results view ─────────────────────────────────────────────────────
+
+    describe('Member results view', () => {
+        const db = require('../services/db');
+        const config = require('../config');
+        const acceptedForm = {
+            id: 7,
+            form_status: 'accepted',
+            form_access_code: 'CODE-123',
+            member_name: 'Jane Smith',
+            skill_name: 'Pumps',
+            member_email: 'jane@example.com',
+        };
+        const availableAccess = { available: true, reason: null, level: 'answers', availableUntil: '2026-12-03T10:00:00.000Z' };
+        const disabledAccess = { available: false, reason: 'disabled', level: 'none', availableUntil: null };
+
+        afterEach(() => {
+            formsService.getMemberResultsAccess.mockReturnValue(disabledAccess);
+        });
+
+        describe('GET /api/live-forms/result/:code', () => {
+            it('returns 404 for an unknown link', async () => {
+                formsService.getLiveFormByCode.mockResolvedValue(null);
+                const res = await request(app).get('/api/live-forms/result/NOPE');
+                expect(res.status).toBe(404);
+            });
+
+            it('returns the results and logs the view when available', async () => {
+                formsService.getLiveFormByCode.mockResolvedValue(acceptedForm);
+                formsService.getMemberResultsAccess.mockReturnValue(availableAccess);
+                formsService.buildMemberResults.mockResolvedValue({ level: 'answers', structure: [], availableUntil: availableAccess.availableUntil });
+
+                const res = await request(app).get('/api/live-forms/result/CODE-123');
+
+                expect(res.status).toBe(200);
+                expect(res.body.member).toBe('Jane Smith');
+                expect(res.body.level).toBe('answers');
+                expect(formsService.buildMemberResults).toHaveBeenCalledWith(acceptedForm, availableAccess);
+                expect(db.logEvent).toHaveBeenCalledWith('System', 'Live Forms', 'Form Results Viewed', expect.objectContaining({
+                    formId: 7, memberName: 'Jane Smith', skillName: 'Pumps', resultsView: 'answers',
+                }));
+                // The access code is a credential - never logged
+                expect(JSON.stringify(db.logEvent.mock.calls)).not.toMatch(/CODE-123/);
+            });
+
+            it.each([
+                ['not_accepted', /only available for forms that have been passed/],
+                ['disabled', /not available for this form/],
+                ['expired', /no longer available/],
+            ])('returns 403 when the reason is %s', async (reason, msg) => {
+                formsService.getLiveFormByCode.mockResolvedValue(acceptedForm);
+                formsService.getMemberResultsAccess.mockReturnValue({
+                    available: false, reason, level: 'answers',
+                    availableUntil: reason === 'expired' ? '2026-12-03T10:00:00.000Z' : null,
+                });
+
+                const res = await request(app).get('/api/live-forms/result/CODE-123');
+
+                expect(res.status).toBe(403);
+                expect(res.body.reason).toBe(reason);
+                expect(res.body.error).toMatch(msg);
+                if (reason === 'expired') expect(res.body.resultsExpiredAt).toBe('2026-12-03T10:00:00.000Z');
+                expect(formsService.buildMemberResults).not.toHaveBeenCalled();
+            });
+        });
+
+        describe('GET /api/live-forms/access/:code with results', () => {
+            it('flags that results are available for a passed form', async () => {
+                formsService.getLiveFormByCode.mockResolvedValue(acceptedForm);
+                formsService.getMemberResultsAccess.mockReturnValue(availableAccess);
+
+                const res = await request(app).get('/api/live-forms/access/CODE-123');
+
+                expect(res.status).toBe(403);
+                expect(res.body.resultsAvailable).toBe(true);
+                expect(res.body.resultsAvailableUntil).toBe('2026-12-03T10:00:00.000Z');
+            });
+
+            it('says when results expired', async () => {
+                formsService.getLiveFormByCode.mockResolvedValue(acceptedForm);
+                formsService.getMemberResultsAccess.mockReturnValue({ available: false, reason: 'expired', level: 'answers', availableUntil: '2026-12-03T10:00:00.000Z' });
+
+                const res = await request(app).get('/api/live-forms/access/CODE-123');
+
+                expect(res.body.resultsAvailable).toBe(false);
+                expect(res.body.resultsExpiredAt).toBe('2026-12-03T10:00:00.000Z');
+            });
+
+            it('adds nothing when the form shows no results', async () => {
+                formsService.getLiveFormByCode.mockResolvedValue(acceptedForm);
+                const res = await request(app).get('/api/live-forms/access/CODE-123');
+                expect(res.body.resultsAvailable).toBeUndefined();
+                expect(res.body.resultsExpiredAt).toBeUndefined();
+            });
+        });
+
+        it('POST /submit/:code returns resultsAvailable on a pass', async () => {
+            formsService.getLiveFormByCode.mockResolvedValue({
+                id: 5, form_status: 'sent', min_score: 50, min_score_type: 'percentage', tries: 1, max_tries: 3,
+            });
+            formsService.calculateFormScore.mockResolvedValue({ achieved: 9, maximum: 10, feedback: {} });
+            formsService.getMemberResultsAccess.mockReturnValue(availableAccess);
+
+            const res = await request(app).post('/api/live-forms/submit/CODE-123').send({ q1: 'A' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.resultsAvailable).toBe(true);
+            expect(res.body.resultsAvailableUntil).toBe('2026-12-03T10:00:00.000Z');
+        });
+
+        describe('POST /accept/:id notification', () => {
+            const accepted = {
+                ...mockSubmission,
+                form_status: 'accepted',
+                form_access_code: 'CODE-123',
+                member_email: 'john@fenz.osm',
+            };
+
+            afterEach(() => { db.getPreferences.mockResolvedValue({}); });
+
+            it('fills {{url}} and {{results_until}} when results are available', async () => {
+                formsService.getLiveFormSubmission.mockResolvedValue(accepted);
+                formsService.getMemberResultsAccess.mockReturnValue(availableAccess);
+                db.getPreferences.mockResolvedValue({
+                    tpl_accepted: JSON.stringify({ email: { subject: 'Passed', body: '<p>See {{url}} until {{results_until}}</p>' } }),
+                });
+
+                const res = await request(app).post('/api/live-forms/accept/5').send({ notifyEmail: true, notifyWa: false });
+
+                expect(res.status).toBe(200);
+                const mail = config.transporter.sendMail.mock.calls[0][0];
+                expect(mail.html).toMatch(/\/forms-view\.html\?code=CODE-123/);
+                expect(mail.html).not.toMatch(/\{\{results_until\}\}/);
+                expect(mail.html).toMatch(/2026/);
+                expect(db.logEvent).toHaveBeenCalledWith(expect.any(String), 'Live Forms', 'Submission Approved',
+                    expect.objectContaining({ resultsLinkSent: true }));
+            });
+
+            it('leaves {{url}} empty when the form shows no results', async () => {
+                formsService.getLiveFormSubmission.mockResolvedValue(accepted);
+                db.getPreferences.mockResolvedValue({
+                    tpl_accepted: JSON.stringify({ email: { subject: 'Passed', body: '<p>See [{{url}}]</p>' } }),
+                });
+
+                await request(app).post('/api/live-forms/accept/5').send({ notifyEmail: true, notifyWa: false });
+
+                const mail = config.transporter.sendMail.mock.calls[0][0];
+                expect(mail.html).toContain('See []');
+            });
         });
     });
 });

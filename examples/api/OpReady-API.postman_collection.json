@@ -2333,7 +2333,7 @@
                                                               },
                                                       "body":  {
                                                                    "mode":  "raw",
-                                                                   "raw":  "{\n  \"title\": \"BA Renewal Form\",\n  \"skill_id\": 1,\n  \"questions\": [],\n  \"active\": 1\n}"
+                                                                   "raw":  "{\n  \"name\": \"BA Renewal Form\",\n  \"status\": 0,\n  \"intro\": \"<p>Answer all questions.</p>\",\n  \"min_score\": 80,\n  \"min_score_type\": \"percentage\",\n  \"max_tries\": 3,\n  \"member_results_view\": \"answers\",\n  \"member_results_hours\": 36,\n  \"structure\": [\n    { \"id\": \"fld_a1\", \"type\": \"boolean\", \"description\": \"<p>Is a BA check required before entry?</p>\", \"required\": true, \"options\": [], \"correctAnswer\": \"Yes\", \"points\": 1 }\n  ]\n}"
                                                                }
                                                   }
                                   },
@@ -2366,7 +2366,7 @@
                                                               },
                                                       "body":  {
                                                                    "mode":  "raw",
-                                                                   "raw":  "{\n  \"title\": \"BA Renewal Form (updated)\",\n  \"skill_id\": 1,\n  \"questions\": [],\n  \"active\": 1\n}"
+                                                                   "raw":  "{\n  \"name\": \"BA Renewal Form (updated)\",\n  \"member_results_view\": \"full\",\n  \"member_results_hours\": 48\n}"
                                                                }
                                                   }
                                   },
@@ -2538,6 +2538,35 @@
                                                   }
                                   },
                                   {
+                                      "name": "Get Member Results (public)",
+                                      "request": {
+                                          "auth": {
+                                              "type": "noauth"
+                                          },
+                                          "method": "GET",
+                                          "header": [],
+                                          "url": {
+                                              "raw": "{{baseUrl}}/api/live-forms/result/:code",
+                                              "host": [
+                                                  "{{baseUrl}}"
+                                              ],
+                                              "path": [
+                                                  "api",
+                                                  "live-forms",
+                                                  "result",
+                                                  ":code"
+                                              ],
+                                              "variable": [
+                                                  {
+                                                      "key": "code",
+                                                      "value": "00000000-0000-0000-0000-000000000000"
+                                                  }
+                                              ]
+                                          },
+                                          "description": "Public (no login or API key): the member's results of a passed form, by the access code from the emailed form link. 200 only when the form is accepted, its template's member_results_view is not 'none' and member_results_hours (counted from acceptance, 0 = no limit) has not run out; otherwise 403 with reason not_accepted / disabled / expired, or 404 for an unknown code. At the 'answers' level the correct answers are removed and choice questions carry answerMarks."
+                                      }
+                                  },
+                                  {
                                       "name":  "Accept Live Form Submission",
                                       "request":  {
                                                       "method":  "POST",
@@ -2569,7 +2598,7 @@
                                                                    "mode":  "raw",
                                                                    "raw":  "{\n  \"notifyEmail\": true,\n  \"notifyWa\": false\n}"
                                                                },
-                                                      "description":  "Admin accepts a submitted live form. Disabled in demo mode (403)."
+                                                      "description":  "Admin accepts a submitted live form. Disabled in demo mode (403). When the form allows member results and they are still available, the accepted templates' {{url}} is the member's results link and {{results_until}} the deadline (both empty otherwise)."
                                                   }
                                   },
                                   {

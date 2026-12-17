@@ -35,6 +35,7 @@ const apiLimiter = rateLimit({
     skip: (req) =>
         req.path.startsWith('/api/live-forms/access/') ||
         req.path.startsWith('/api/live-forms/submit/') ||
+        req.path.startsWith('/api/live-forms/result/') ||
         req.path.startsWith('/api/live-surveys/') ||
         req.path.startsWith('/api/live-bookings/'),
     message: { error: 'Too many requests. Please slow down.' },
