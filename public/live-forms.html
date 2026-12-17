@@ -967,7 +967,10 @@
                 const t = day(document.getElementById(to).value);
                 if (f || t) parts.push(`${label}: ${f || '…'} – ${t || '…'}`);
             };
-            if (sel('filterStatus')) parts.push(`Status: ${sel('filterStatus')}`);
+            // The server's "submitted" filter also matches reviewed records — say so in the report
+            const status = document.getElementById('filterStatus').value;
+            if (status === 'submitted') parts.push('Status: Submitted (incl. Accepted/Rejected)');
+            else if (status) parts.push(`Status: ${sel('filterStatus')}`);
             if (sel('filterMember')) parts.push(`Member: ${sel('filterMember')}`);
             if (sel('filterSkill')) parts.push(`Skill: ${sel('filterSkill')}`);
             if (document.getElementById('filterTries').value) parts.push(`Tries: ${document.getElementById('filterTries').value}`);

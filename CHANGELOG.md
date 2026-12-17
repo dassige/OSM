@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.10] - 2026/12/17
+
+- fix: PDF header says the Submitted filter includes reviewed records
+
+On the Live Forms page, the Status = Submitted filter also matches
+Accepted and Rejected records. The PDF header still said only
+"Status: Submitted", so a reader could take the Accepted and Rejected
+rows in the report for a mistake.
+
+- The header now says "Status: Submitted (incl. Accepted/Rejected)".
+  The other statuses and "None" are unchanged.
+- UAT T06-20 now says what the header should show (.md and .csv).
+
+The status filter itself is unchanged.
+
+Tested: on a scratch demo server, the label is correct for
+Submitted, Accepted and no filter. The Live Forms UI smoke test passes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.9] - 2026/12/17
 
 - feat: archive accepted live forms from the list, and export the list as PDF
