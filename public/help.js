@@ -109,7 +109,13 @@ const helpContent = {
                         <li><strong>Feedback:</strong> Enter a <em>Custom Comment</em> which is inserted into the rejection email.</li>
                     </ul>
                 </li>
-                <li><strong>Archive:</strong> Moves old or completed records to the "Archived" view to keep your main list clean.</li>
+                <li><strong>Archive:</strong> Moves old or completed records to the "Archived" view to keep your main list clean. Accepted records have an <strong>Archive</strong> icon (box) directly in the list, so you don't need to open the review page first.</li>
+            </ul>
+
+            <h3>4. Exports</h3>
+            <ul>
+                <li><strong>Download JSON:</strong> Downloads all records matching the current filters as a JSON file.</li>
+                <li><strong>Export PDF:</strong> Downloads a PDF report of all records matching the current filters and view (Active or Archived) — every page, not only the one on screen — in the current sort order. The report header lists the filters used.</li>
             </ul>
         `
     },

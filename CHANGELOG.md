@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.1.9] - 2026/12/17
+
+- feat: archive accepted live forms from the list, and export the list as PDF
+
+Live Forms Management page:
+
+- Accepted records now have an Archive icon in the Actions column
+  (an Archive button on the mobile card). Before, you had to open the
+  review page to archive a record. It shows only on Accepted records
+  in the Active view. It uses the existing PUT /api/live-forms/:id
+  call, so the event log still records "Record Archived".
+- New Export PDF button in the toolbar (an icon button on mobile). It
+  downloads a PDF of every record matching the current filters and
+  view (Active or Archived), from all pages, in the table's sort
+  order. The header shows the view, record count, filters used and
+  when it was generated. The PDF is made by the existing
+  POST /api/reports/pdf route. If no records match, a warning toast
+  appears and no file is downloaded.
+- Archive and Restore now show a "Disabled in demo mode" toast in
+  demo mode. Before, the server refused them and the page showed a
+  vague "Update failed".
+
+No backend or API changes.
+
+Docs: help panel (Live Forms), README (Live Forms workflow), UAT
+plan T06-18 to T06-21 (.md and .csv).
+
+Tested: npm run test:ui passes. Checked in the browser on a copy of
+the demo database at desktop and phone width: the Archive button,
+the demo guard and the PDF download all work.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.1.8] - 2026/12/09
 
 - fix: report PDF export hung on Cloud Run

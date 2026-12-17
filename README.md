@@ -424,7 +424,9 @@ The application includes a self-contained form system designed to replace extern
       * Go to **Live Forms**.
       * Filter by Status (Open/Submitted) or Date.
       * **Review:** Click the Eye icon to see the member's answers.
+      * **Archive:** Accepted records have an Archive icon directly in the list, so they can be archived without opening the review page.
       * **Maintenance:** Use **Purge Filtered** to clean up old records or **Download JSON** for offline archiving.
+      * **Export PDF:** Downloads a PDF report of every record matching the current filters (all pages, in the table's sort order), generated server-side via `POST /api/reports/pdf`.
 
 5.  **Form Validation:** \* Administrators can "Test the Form" in Demo Mode directly from the management table to verify layout and variables before final approval.
 
