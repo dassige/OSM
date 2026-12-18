@@ -2,6 +2,60 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.3.0] - 2026/12/18
+
+- feat: External Knowledge Base assistant (admin chat over a webhook)
+
+Admins and superadmins can ask questions about an external knowledge base
+(for example a RAG workflow in n8n, or any HTTP service) from a floating
+chat window on every page. Off unless EXT_KB_ENABLED=true; always off in
+demo mode. Nothing is stored in OpReady.
+
+Chat window (public/js/external-kb-chat.js)
+- Round chat button at the bottom right for admin and superadmin only,
+  shown only when the server reports the assistant as enabled.
+- Enter to send, Shift+Enter for a new line, character counter near the
+  limit, typing indicator, + for a new conversation, Esc to close.
+- The conversation stays open across pages and is cleared when the tab
+  closes (sessionStorage only).
+- Answers are escaped, then rendered from a small Markdown subset:
+  paragraphs, nested bullet and numbered lists, bold, italic, code and
+  http(s) links. Sources returned by the webhook are listed under the
+  answer.
+- Full screen below the top banner on mobile; dark mode.
+
+Server
+- GET /api/external-kb/status and POST /api/external-kb/chat (admin).
+- Webhook contract: POST { question, session_id } → { answer, sources? }
+  (output or text accepted in place of answer). session_id is built on
+  the server from the caller and a conversation UUID, so a user can only
+  continue their own conversations.
+- Header-auth key and an optional Cloudflare Access service token are
+  sent from the server only. Redirects are not followed; failures map to
+  clear messages (credentials rejected, busy, timed out, unexpected
+  response).
+- Per-user rate limit (RATE_LIMIT_EXT_KB_*, default 10 per minute) and a
+  question length cap (EXT_KB_MAX_QUESTION_CHARS, default 2000).
+- New settings: EXT_KB_ENABLED, EXT_KB_NAME, EXT_KB_WEBHOOK_URL,
+  EXT_KB_AUTH_HEADER, EXT_KB_API_KEY, EXT_KB_CF_ACCESS_CLIENT_ID,
+  EXT_KB_CF_ACCESS_CLIENT_SECRET, EXT_KB_TIMEOUT_MS. Startup warns (never
+  exits) when enabled but incomplete, or when the URL is not https.
+- No migration; no event-log entries (read-only). Winston logs question
+  length and timing only, not the text.
+- Service worker cache v10 (sidebar.js changed).
+
+Docs and tests
+- New guide external-knowledge-base.md (webhook contract, n8n example,
+  publishing the webhook safely with Cloudflare Tunnel + Access,
+  troubleshooting). README, help.js (Dashboard section 5), OpenAPI,
+  Postman, Newman smoke (status), UAT plan T32.
+- Jest tests for the route, the webhook client and the env validator;
+  Playwright test for the chat window (asking, conversation id,
+  persistence across pages, nested lists, HTML and javascript: links not
+  rendered).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.2.0] - 2026/12/18
 
 - feat: members can see their results after passing a live form
