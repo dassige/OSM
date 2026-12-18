@@ -5513,6 +5513,63 @@
                      }
                    }
                  ]
+               },
+               {
+                 "name": "External Knowledge Base",
+                 "description": "Admin chat assistant that forwards questions to an external knowledge base webhook (e.g. a RAG workflow). Disabled unless EXT_KB_ENABLED=true; always disabled in demo mode.",
+                 "item": [
+                   {
+                     "name": "Get Assistant Status",
+                     "request": {
+                       "method": "GET",
+                       "url": {
+                         "raw": "{{baseUrl}}/api/external-kb/status",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "external-kb",
+                           "status"
+                         ]
+                       },
+                       "description": "Whether the knowledge base assistant is available on this server (enabled, fully configured and not in demo mode), its display name and the maximum question length."
+                     }
+                   },
+                   {
+                     "name": "Ask a Question",
+                     "request": {
+                       "method": "POST",
+                       "header": [
+                         {
+                           "key": "Content-Type",
+                           "value": "application/json"
+                         }
+                       ],
+                       "url": {
+                         "raw": "{{baseUrl}}/api/external-kb/chat",
+                         "host": [
+                           "{{baseUrl}}"
+                         ],
+                         "path": [
+                           "api",
+                           "external-kb",
+                           "chat"
+                         ]
+                       },
+                       "body": {
+                         "mode": "raw",
+                         "raw": "{\n  \"question\": \"What PPE is required for a chainsaw operator?\",\n  \"conversationId\": \"3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b\"\n}",
+                         "options": {
+                           "raw": {
+                             "language": "json"
+                           }
+                         }
+                       },
+                       "description": "Forwards the question to the configured webhook and returns { answer, sources, conversationId }. Reuse the same conversationId (any UUID) for follow-up questions. 400 invalid input; 429 rate limit; 502 webhook failure; 503 disabled / demo mode / busy; 504 timeout."
+                     }
+                   }
+                 ]
                }
              ]
 }

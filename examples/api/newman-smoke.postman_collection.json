@@ -1540,6 +1540,41 @@
           ]
         }
       ]
+    },
+    {
+      "name": "External Knowledge Base",
+      "item": [
+        {
+          "name": "Get External KB Status",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/external-kb/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "external-kb",
+                "status"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Get External KB Status | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Get External KB Status | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('Get External KB Status | Valid JSON with enabled flag', () => pm.expect(pm.response.json()).to.have.property('enabled'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

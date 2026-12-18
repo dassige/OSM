@@ -217,6 +217,15 @@ Open the `.env` file and configure the following parameters:
 
   **About Jev:** Jev is a structured scoring model. It rates each answer against a fixed five-level scale (incorrect → fully correct against the reference answer); the result is scaled to the question's points and rounded to the nearest half point. It doesn't generate free text, so the justification admins see is the closest scale level plus a confidence percentage. It is much faster and cheaper than an LLM, and member answers cannot steer its output through instructions embedded in the answer.
 
+#### **External Knowledge Base Assistant (Optional)**
+  * `EXT_KB_ENABLED`: `true` adds a floating chat window for admins and superadmins that forwards questions to an external knowledge base webhook (e.g. a RAG workflow). Default `false`; always off in demo mode.
+  * `EXT_KB_NAME`: Name shown on the chat window (default `Knowledge Base Assistant`).
+  * `EXT_KB_WEBHOOK_URL`, `EXT_KB_AUTH_HEADER` (default `X-API-Key`), `EXT_KB_API_KEY`: the webhook and its header-auth key. URL and key are required when enabled.
+  * `EXT_KB_CF_ACCESS_CLIENT_ID` / `EXT_KB_CF_ACCESS_CLIENT_SECRET`: optional Cloudflare Access service token, when the webhook is published behind Cloudflare Access.
+  * `EXT_KB_TIMEOUT_MS` (default `90000`), `EXT_KB_MAX_QUESTION_CHARS` (default `2000`).
+
+  See the [External Knowledge Base guide](external-knowledge-base.md) for the webhook contract and how to publish a webhook safely.
+
 #### **Extraction Engine**
 
   * `EXTRACTION_PLUGIN`: Which ETL plugin to use for fetching member skill expiry data. `html-scraper` (default) scrapes the OI HTML dashboard; `pdf-report` parses the FENZ "Skills Expiring in the Next Six Months" PDF. Additional plugins can be added as `services/plugins/<name>.plugin.js`. The active plugin is shown as **Skill Data Source** in the About window.
@@ -298,6 +307,7 @@ All rate limits are per-IP. The configurable limits below apply to unauthenticat
   * `RATE_LIMIT_PUBLIC_SUBMIT_MAX` / `RATE_LIMIT_PUBLIC_SUBMIT_WINDOW_MIN`: Unauthenticated live-form access and survey submission endpoints. Applied per IP to member-facing routes (`/api/live-forms/access/`, `/api/live-forms/submit/`, `/api/live-forms/result/`, `/api/live-surveys/`, plus the Quiz Games join-code lookup and the one-time Score-based quiz submission). Set high enough to allow a whole crew to submit simultaneously. (default: max=30, window=5 min).
   * `RATE_LIMIT_LIVE_QUIZ_MAX` / `RATE_LIMIT_LIVE_QUIZ_WINDOW_MIN`: Unauthenticated Timed Quiz live-play endpoints (`GET /api/live-quiz/play/{code}`, `GET /api/live-quiz/team-play/{code}`, and their `/live-answer` submission). A live Timed quiz refetches state on every host action (question started/revealed/leaderboard shown) for every joined player, and a whole crew often plays from the same station IP, so this needs a much higher ceiling than a one-off form/survey submission — the `RATE_LIMIT_PUBLIC_SUBMIT_*` limit is too tight for this traffic pattern and will surface as "Too many submission attempts" mid-game if reused. (default: max=300, window=1 min).
   * `RATE_LIMIT_PUBLIC_BOOKING_MAX` / `RATE_LIMIT_PUBLIC_BOOKING_WINDOW_MIN`: Unauthenticated Booking Events public endpoints (`/api/live-bookings/`) — viewing an event, picking a name on a general link, booking, changing and cancelling a slot. A crew often books from the same station Wi-Fi with several requests per member, so this is higher than `RATE_LIMIT_PUBLIC_SUBMIT_*`. (default: max=150, window=5 min).
+  * `RATE_LIMIT_EXT_KB_MAX` / `RATE_LIMIT_EXT_KB_WINDOW_MIN`: External Knowledge Base questions (`POST /api/external-kb/chat`), counted per signed-in user. Each question costs an AI call on the remote service. (default: max=10, window=1 min).
 
 **Fixed-limit system endpoint rate limits** (not configurable — hardcoded to prevent abuse):
 
@@ -539,6 +549,15 @@ OpReady keeps the brigade's availability history from the FENZ **AMS** (Availabi
       * **Crew Cover** — members available at the same time: average crew, share of duty time with the minimum crew, day × hour heatmap, longest stretches below the minimum.
       * **Incident Turnouts** — callouts during duty time worked out from incident statuses (statuses less than 10 minutes apart = one callout), turnouts, share of callouts and time from responding to arriving per member.
     Only time inside imported report periods counts as data; anything else is shown as *no data*, never as unavailable.
+
+### 10\. External Knowledge Base Assistant
+
+When an external knowledge base is connected (`EXT_KB_*` settings — see the [External Knowledge Base guide](external-knowledge-base.md)), admins and superadmins see a round **chat button** at the bottom right of every page.
+
+1.  **Ask** a question and press **Enter** (Shift+Enter for a new line). OpReady forwards it to the configured webhook and shows the answer, with sources when the knowledge base returns them.
+2.  **Follow-up questions** keep their context: every message of a conversation carries the same `session_id`. **+** starts a new conversation.
+3.  **Nothing is stored in OpReady** — the conversation stays open while you move between pages and is cleared when the browser tab closes. Questions are logged (length and timing only, not the text) in the server log.
+4.  Questions are limited per user (`RATE_LIMIT_EXT_KB_*`) and to `EXT_KB_MAX_QUESTION_CHARS` characters. The assistant is never available in demo mode.
 
 ## Example Data and Configuration
 
@@ -1092,6 +1111,7 @@ Icons are written to `public/icons/`. The manifest references them at `/icons/ic
 
   * [**WhatsApp Feature Guide**](whatsapp-feature.md): Detailed instructions on connecting your WhatsApp account, managing sessions, and sending mobile notifications.
   * [**Cloudflare Tunnel Guide**](cloudflared-tunnel.md): Step-by-step instructions for exposing OpReady over HTTPS using a Cloudflare Tunnel — covers both bare-metal (systemd service) and Dockerized (docker-compose sidecar) deployments. Required for PWA installation on Android and other non-localhost devices.
+  * [**External Knowledge Base Guide**](external-knowledge-base.md): Connecting the admin chat assistant to any knowledge base webhook (e.g. a RAG workflow in n8n) — webhook contract, n8n example, publishing the webhook safely with Cloudflare Tunnel + Access, configuration and troubleshooting.
 
 ### Built-in Scheduled Backup
 
@@ -1267,6 +1287,7 @@ The WhatsApp service includes built-in fault tolerance:
 │       ├── ams.js              # AMS availability — CSV import (superadmin), summary, imports, people, status changes
 │       ├── bookings.js         # Booking templates + live events (admin)
 │       ├── docs.js             # Swagger UI + OpenAPI spec (/api/docs)
+│       ├── external-kb.js      # External Knowledge Base assistant — status + chat (admin)
 │       ├── extraction.js       # Skills data source — PDF report upload, pickup, history
 │       ├── forms.js            # Form template management
 │       ├── live-forms.js       # Form issue / submit / accept / reject
@@ -1314,6 +1335,7 @@ The WhatsApp service includes built-in fault tolerance:
 │   ├── booking-notifier.js     # Booking invitations/reminders (email + WhatsApp)
 │   ├── booking-service.js      # Booking validation, slot generation, local-time helpers
 │   ├── env-validator.js        # Startup environment / config validation
+│   ├── external-kb-service.js  # External Knowledge Base webhook client (contract, error mapping)
 │   ├── extraction-engine.js    # ETL orchestrator — plugin loader, cache, unified entry point
 │   ├── forms-service.js        # Form lifecycle: issue, score, accept/reject, bulk import
 │   ├── logger.js               # Winston logger

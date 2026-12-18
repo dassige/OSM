@@ -260,6 +260,15 @@ document.addEventListener("DOMContentLoaded", () => {
             
             const currentLevel = roleLevels[role] || 0;
 
+            // External Knowledge Base assistant (admin+): the script shows its floating
+            // chat button only when the server reports the assistant as enabled.
+            if (currentLevel >= roleLevels.admin && !document.getElementById('extKbChatScript')) {
+                const kbScript = document.createElement('script');
+                kbScript.id = 'extKbChatScript';
+                kbScript.src = '/js/external-kb-chat.js';
+                document.body.appendChild(kbScript);
+            }
+
             // Filter DOM elements based on data-role
             document.querySelectorAll('[data-role]').forEach(item => {
                 const requiredRole = item.getAttribute('data-role');

@@ -36,7 +36,8 @@ const spec = {
         { name: 'Bookings', description: 'Booking event templates and published booking events (slot scheduling, e.g. health screenings)' },
         { name: 'Live Bookings (Public)', description: 'Unauthenticated booking-page endpoints — the event GUID (plus a per-member code for personal links) is the access control' },
         { name: 'Skills Data Source', description: 'Skills Expiring in the Next Six Months PDF reports for the pdf-report extraction plugin — upload, automatic pickup (GCS / local file) and report history' },
-        { name: 'AMS Availability', description: 'FENZ AMS (Availability Management System) availability data — CSV report import (superadmin), import history, people and stored status changes' }
+        { name: 'AMS Availability', description: 'FENZ AMS (Availability Management System) availability data — CSV report import (superadmin), import history, people and stored status changes' },
+        { name: 'External Knowledge Base', description: 'Admin chat assistant that forwards questions to an external knowledge base webhook (e.g. a RAG workflow). Disabled unless EXT_KB_ENABLED=true; always disabled in demo mode. Nothing is stored in OpReady.' }
     ],
     components: {
         securitySchemes: {
@@ -3876,6 +3877,46 @@ const spec = {
                         importCount: { type: 'integer', example: 2 }
                     } } } } },
                     403: { description: 'Forbidden (superadmin only) or demo mode' }
+                }
+            }
+        },
+        '/api/external-kb/status': {
+            get: {
+                tags: ['External Knowledge Base'],
+                summary: 'Whether the knowledge base assistant is available (admin)',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                responses: {
+                    200: { description: 'Assistant status', content: { 'application/json': { schema: { type: 'object', properties: {
+                        enabled: { type: 'boolean', example: true, description: 'false when not enabled, not fully configured, or in demo mode' },
+                        name: { type: 'string', example: 'Knowledge Base Assistant' },
+                        maxQuestionChars: { type: 'integer', example: 2000 }
+                    } } } } },
+                    403: { description: 'Forbidden (admin or superadmin only)' }
+                }
+            }
+        },
+        '/api/external-kb/chat': {
+            post: {
+                tags: ['External Knowledge Base'],
+                summary: 'Ask the external knowledge base a question (admin)',
+                description: 'Forwards the question to the configured webhook as { question, session_id } and returns its answer. Follow-up questions sent with the same conversationId share the webhook-side conversation memory; the session id is built server-side from the caller and conversationId. Rate-limited per user (RATE_LIMIT_EXT_KB_*).',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['question', 'conversationId'], properties: {
+                    question: { type: 'string', example: 'What PPE is required for a chainsaw operator?', description: 'Trimmed; at most EXT_KB_MAX_QUESTION_CHARS characters (default 2000)' },
+                    conversationId: { type: 'string', format: 'uuid', example: '3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b', description: 'Client-generated UUID identifying the conversation' }
+                } } } } },
+                responses: {
+                    200: { description: 'Answer', content: { 'application/json': { schema: { type: 'object', properties: {
+                        answer: { type: 'string', example: 'A chainsaw operator must wear approved chaps, a helmet with earmuffs and safety glasses.', description: 'Markdown text' },
+                        sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string', nullable: true } } }, description: 'Only when the webhook returns sources' },
+                        conversationId: { type: 'string', format: 'uuid' }
+                    } } } } },
+                    400: { description: 'Missing or too-long question, or invalid conversationId' },
+                    403: { description: 'Forbidden (admin or superadmin only)' },
+                    429: { description: 'Too many questions — rate limit reached' },
+                    502: { description: 'The webhook failed, rejected the credentials, or returned an unexpected response' },
+                    503: { description: 'Assistant disabled, not configured, in demo mode, or the webhook is busy' },
+                    504: { description: 'The webhook did not answer within EXT_KB_TIMEOUT_MS' }
                 }
             }
         }

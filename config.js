@@ -142,6 +142,7 @@ const rateLimits = {
   publicSubmit:  { windowMin: parseInt(process.env.RATE_LIMIT_PUBLIC_SUBMIT_WINDOW_MIN)  || 5,   max: parseInt(process.env.RATE_LIMIT_PUBLIC_SUBMIT_MAX)  || 30  },
   liveQuiz:      { windowMin: parseInt(process.env.RATE_LIMIT_LIVE_QUIZ_WINDOW_MIN)      || 1,   max: parseInt(process.env.RATE_LIMIT_LIVE_QUIZ_MAX)      || 300 },
   publicBooking: { windowMin: parseInt(process.env.RATE_LIMIT_PUBLIC_BOOKING_WINDOW_MIN) || 5,   max: parseInt(process.env.RATE_LIMIT_PUBLIC_BOOKING_MAX) || 150 },
+  externalKb:    { windowMin: parseInt(process.env.RATE_LIMIT_EXT_KB_WINDOW_MIN)         || 1,   max: parseInt(process.env.RATE_LIMIT_EXT_KB_MAX)         || 10  },
 };
 
 // Default true so production (always behind HTTPS proxy) works out of the box.
@@ -164,6 +165,23 @@ const aiConfig = {
   jevKey: process.env.JEV_API_KEY,
   // Jev scores below this confidence (0–1) are flagged "manual review suggested"
   jevMinConfidence: Number.isFinite(jevMinConfidence) ? jevMinConfidence : 0.6,
+};
+
+// External Knowledge Base — an admin chat assistant that forwards questions to any
+// webhook (e.g. a RAG workflow) and shows its answers. Off unless explicitly enabled.
+const extKbTimeoutMs = parseInt(process.env.EXT_KB_TIMEOUT_MS);
+const extKbMaxChars = parseInt(process.env.EXT_KB_MAX_QUESTION_CHARS);
+const externalKb = {
+  enabled: process.env.EXT_KB_ENABLED === "true",
+  name: process.env.EXT_KB_NAME || "Knowledge Base Assistant",
+  webhookUrl: process.env.EXT_KB_WEBHOOK_URL || "",
+  authHeader: process.env.EXT_KB_AUTH_HEADER || "X-API-Key",
+  apiKey: process.env.EXT_KB_API_KEY || "",
+  // Optional Cloudflare Access service token, when the webhook sits behind Cloudflare Access
+  cfAccessClientId: process.env.EXT_KB_CF_ACCESS_CLIENT_ID || "",
+  cfAccessClientSecret: process.env.EXT_KB_CF_ACCESS_CLIENT_SECRET || "",
+  timeoutMs: extKbTimeoutMs > 0 ? extKbTimeoutMs : 90000,
+  maxQuestionChars: extKbMaxChars > 0 ? extKbMaxChars : 2000,
 };
 
 // Deployment platform — determines whether the scheduled backup feature is available.
@@ -199,6 +217,7 @@ module.exports = {
   defaultMinScoreType,
   defaultMaxTries,
   aiConfig,
+  externalKb,
   gcsConfig,
   kbStorage,
   kbDefaultExpiryDays,

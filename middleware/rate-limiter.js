@@ -1,4 +1,5 @@
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = rateLimit;
 const { rateLimits } = require('../config');
 
 const loginLimiter = rateLimit({
@@ -121,4 +122,19 @@ const aiTestLimiter = rateLimit({
     message: { error: 'Too many AI test requests. Please slow down.' },
 });
 
-module.exports = { loginLimiter, mfaLimiter, forgotPasswordLimiter, apiLimiter, publicSubmitLimiter, liveQuizLimiter, publicBookingLimiter, createUserLimiter, backupLimiter, restoreLimiter, restoreChunkLimiter, aiTestLimiter };
+// External Knowledge Base chat — every question costs an AI call on the remote
+// service, so it is throttled per signed-in user (falls back to IP).
+const externalKbLimiter = rateLimit({
+    windowMs: rateLimits.externalKb.windowMin * 60 * 1000,
+    max: rateLimits.externalKb.max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+        if (req.apiKeyUser) return `key:${req.apiKeyUser.id}`;
+        if (req.session?.user?.id) return `user:${req.session.user.id}`;
+        return ipKeyGenerator(req.ip);
+    },
+    message: { error: 'Too many questions in a short time. Please wait a minute and try again.' },
+});
+
+module.exports = { externalKbLimiter, loginLimiter, mfaLimiter, forgotPasswordLimiter, apiLimiter, publicSubmitLimiter, liveQuizLimiter, publicBookingLimiter, createUserLimiter, backupLimiter, restoreLimiter, restoreChunkLimiter, aiTestLimiter };

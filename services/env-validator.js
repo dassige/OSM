@@ -69,6 +69,23 @@ function validateEnv(config) {
       "For local development without TLS, set APP_MODE=development."
     );
 
+  // --- Warn: External Knowledge Base enabled but incomplete (feature stays off) ---
+  const kb = config.externalKb;
+  if (kb && kb.enabled) {
+    if (!kb.webhookUrl || !kb.apiKey)
+      warnings.push(
+        "EXT_KB_ENABLED=true but EXT_KB_WEBHOOK_URL or EXT_KB_API_KEY is not set — the knowledge base assistant stays disabled."
+      );
+    else if (!/^https:\/\//i.test(kb.webhookUrl))
+      warnings.push(
+        "EXT_KB_WEBHOOK_URL does not use https:// — the webhook key and questions travel unencrypted."
+      );
+    if (Boolean(kb.cfAccessClientId) !== Boolean(kb.cfAccessClientSecret))
+      warnings.push(
+        "Set both EXT_KB_CF_ACCESS_CLIENT_ID and EXT_KB_CF_ACCESS_CLIENT_SECRET, or neither — one alone is ignored."
+      );
+  }
+
   // --- Warn: SMTP credentials ---
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS)
     warnings.push(

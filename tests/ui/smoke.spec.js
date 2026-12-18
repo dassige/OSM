@@ -111,6 +111,57 @@ test.describe('Smoke — authenticated pages', () => {
     expect(errors, `JS errors on Members:\n${errors.join('\n')}`).toEqual([]);
   });
 
+  // The assistant is always off in demo mode, so the status and chat APIs are faked here.
+  test('External Knowledge Base — chat window asks, renders safely and keeps the conversation', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    const asked = [];
+    await page.route('**/api/external-kb/status', (route) => route.fulfill({ json: { enabled: true, name: 'Test KB', maxQuestionChars: 2000 } }));
+    await page.route('**/api/external-kb/chat', (route) => {
+      const body = route.request().postDataJSON();
+      asked.push(body);
+      route.fulfill({ json: {
+        answer: 'You need:\n* **Chaps**\n* Helmet <img src=x onerror="window.__xss=1">',
+        sources: [{ title: 'Chainsaw.pdf', url: 'javascript:alert(1)' }],
+        conversationId: body.conversationId,
+      } });
+    });
+
+    await loadPage(page, '/members.html');
+    const fab = page.locator('#extKbFab');
+    await expect(fab).toBeVisible();
+    await expect(fab).toHaveAttribute('title', 'Ask the Test KB');
+    await fab.click();
+    await expect(page.locator('#extKbPanel')).toBeVisible();
+
+    await page.fill('#extKbInput', 'What PPE?');
+    await page.press('#extKbInput', 'Enter');
+    const bot = page.locator('#extKbPanel .extkb-bot').first();
+    await expect(bot.locator('li strong')).toHaveText('Chaps');
+    await expect(bot).toContainText('<img src=x');                 // shown as text, not rendered
+    await expect(bot.locator('img')).toHaveCount(0);
+    await expect(bot.locator('.extkb-sources a')).toHaveCount(0);  // javascript: URL is not a link
+    expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+
+    await page.fill('#extKbInput', 'And gloves?');
+    await page.click('#extKbSend');
+    await expect(page.locator('#extKbPanel .extkb-bot')).toHaveCount(2);
+    expect(asked).toHaveLength(2);
+    expect(asked[0].conversationId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(asked[1].conversationId).toBe(asked[0].conversationId);
+
+    await loadPage(page, '/skills.html');                           // conversation survives navigation
+    await expect(page.locator('#extKbPanel')).toBeVisible();
+    await expect(page.locator('#extKbPanel .extkb-user')).toHaveCount(2);
+
+    await page.click('#extKbNew');
+    await page.click('#btnConfirmYes');
+    await expect(page.locator('#extKbPanel .extkb-msg')).toHaveCount(0);
+    await page.click('#extKbClose');
+    await expect(page.locator('#extKbPanel')).toBeHidden();
+    await expect(fab).toBeVisible();
+    expect(errors, `JS errors in the knowledge base chat:\n${errors.join('\n')}`).toEqual([]);
+  });
+
   test('System Tools — AMS tab shows the data loaded from / up to dates', async ({ page }) => {
     const errors = attachErrorListeners(page);
     await page.route('**/api/ams/summary', (route) => route.fulfill({ json: {

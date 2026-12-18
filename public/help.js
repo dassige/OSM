@@ -42,6 +42,15 @@ const helpContent = {
                 <li><strong>Send Button:</strong> Activates once at least one action is selected. It processes the queue sequentially.</li>
                 <li><strong>Quick Send:</strong> Click the small circular <span style="color:#6f42c1;">✉</span> (Email) or <span style="color:#25D366;">✆</span> (WhatsApp) buttons in a row to send a single immediate reminder.</li>
             </ul>
+
+            <h3>5. Knowledge Base Assistant (admins)</h3>
+            <ul>
+                <li>When your server is connected to an external knowledge base, admins and superadmins see a round <strong>chat button</strong> at the bottom right of every page.</li>
+                <li>Type a question and press <strong>Enter</strong> (Shift+Enter for a new line). Answers come from the connected documents and can take several seconds.</li>
+                <li>Follow-up questions keep the context of the conversation. Use <strong>+</strong> to start a new conversation.</li>
+                <li>The conversation stays open while you move between pages and is cleared when you close the browser tab — nothing is saved in OpReady.</li>
+                <li>Answers are written by AI and can be wrong. Check the source document before acting on an answer.</li>
+            </ul>
         `
     },
 

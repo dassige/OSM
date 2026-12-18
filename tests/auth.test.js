@@ -33,6 +33,7 @@ jest.mock('../config', () => ({
         publicSubmit:  { windowMin: 5,  max: 30  },
         liveQuiz:      { windowMin: 1,  max: 300 },
         publicBooking: { windowMin: 5,  max: 150 },
+        externalKb:    { windowMin: 1,  max: 10 },
     },
 }));
 jest.mock('../services/whatsapp-service', () => ({ logout: jest.fn() }));
