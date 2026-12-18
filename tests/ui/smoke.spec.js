@@ -130,8 +130,15 @@ test.describe('Smoke — authenticated pages', () => {
     const fab = page.locator('#extKbFab');
     await expect(fab).toBeVisible();
     await expect(fab).toHaveAttribute('title', 'Ask the Test KB');
+    const helpBox = await page.locator('#globalHelpBtn').boundingBox();
+    const fabBox = await fab.boundingBox();
+    expect(fabBox.x + fabBox.width).toBeLessThanOrEqual(helpBox.x);     // just left of the help button
+    expect(helpBox.x - (fabBox.x + fabBox.width)).toBeLessThanOrEqual(10);
+    expect(Math.abs(fabBox.y - helpBox.y)).toBeLessThanOrEqual(1);
+    expect(fabBox.width).toBeGreaterThan(40);                           // not squashed by the global button padding
     await fab.click();
     await expect(page.locator('#extKbPanel')).toBeVisible();
+    await expect(fab).toHaveClass(/active/);
 
     await page.fill('#extKbInput', 'What PPE?');
     await page.press('#extKbInput', 'Enter');
@@ -162,6 +169,26 @@ test.describe('Smoke — authenticated pages', () => {
     await expect(page.locator('#extKbPanel')).toBeHidden();
     await expect(fab).toBeVisible();
     expect(errors, `JS errors in the knowledge base chat:\n${errors.join('\n')}`).toEqual([]);
+  });
+
+  test('External Knowledge Base — mobile: chat button sits in the top banner before help', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.route('**/api/external-kb/status', (route) => route.fulfill({ json: { enabled: true, name: 'Test KB', maxQuestionChars: 2000 } }));
+    await loadPage(page, '/members.html');
+    const btn = page.locator('#mobilePageBanner #extKbBannerBtn');
+    await expect(btn).toBeVisible();
+    await expect(page.locator('#extKbFab')).toBeHidden();
+    const [chat, help] = [await btn.boundingBox(), await page.locator('#mobileBannerHelp').boundingBox()];
+    expect(chat.x + chat.width).toBeLessThanOrEqual(help.x + 1);        // just before the help icon
+    expect(Math.abs(chat.y - help.y)).toBeLessThanOrEqual(1);           // same line
+    await btn.click();
+    const panel = page.locator('#extKbPanel');
+    await expect(panel).toBeVisible();
+    expect((await panel.boundingBox()).y).toBeGreaterThanOrEqual(56);   // below the banner
+    await btn.click();
+    await expect(panel).toBeHidden();
+    expect(errors, `JS errors in the mobile knowledge base chat:\n${errors.join('\n')}`).toEqual([]);
   });
 
   test('System Tools — AMS tab shows the data loaded from / up to dates', async ({ page }) => {

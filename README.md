@@ -552,7 +552,7 @@ OpReady keeps the brigade's availability history from the FENZ **AMS** (Availabi
 
 ### 10\. External Knowledge Base Assistant
 
-When an external knowledge base is connected (`EXT_KB_*` settings — see the [External Knowledge Base guide](external-knowledge-base.md)), admins and superadmins see a round **chat button** at the bottom right of every page.
+When an external knowledge base is connected (`EXT_KB_*` settings — see the [External Knowledge Base guide](external-knowledge-base.md)), admins and superadmins see a round **chat button** (firefighter icon) at the top right of every page, just left of the **?** help button — in the top banner on mobile.
 
 1.  **Ask** a question and press **Enter** (Shift+Enter for a new line). OpReady forwards it to the configured webhook and shows the answer, with sources when the knowledge base returns them.
 2.  **Follow-up questions** keep their context: every message of a conversation carries the same `session_id`. **+** starts a new conversation.

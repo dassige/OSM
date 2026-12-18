@@ -45,7 +45,7 @@ const helpContent = {
 
             <h3>5. Knowledge Base Assistant (admins)</h3>
             <ul>
-                <li>When your server is connected to an external knowledge base, admins and superadmins see a round <strong>chat button</strong> at the bottom right of every page.</li>
+                <li>When your server is connected to an external knowledge base, admins and superadmins see a round <strong>chat button</strong> with a firefighter icon at the top right of every page, just left of the <strong>?</strong> help button (in the top banner on mobile). Click it again to hide the chat.</li>
                 <li>Type a question and press <strong>Enter</strong> (Shift+Enter for a new line). Answers come from the connected documents and can take several seconds.</li>
                 <li>Follow-up questions keep the context of the conversation. Use <strong>+</strong> to start a new conversation.</li>
                 <li>The conversation stays open while you move between pages and is cleared when you close the browser tab — nothing is saved in OpReady.</li>

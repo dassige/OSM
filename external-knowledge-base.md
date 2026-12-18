@@ -2,7 +2,7 @@
 
 OpReady can connect to an **external knowledge base**: any service that answers questions about
 your documents, for example a RAG (retrieval-augmented generation) workflow in n8n, Flowise,
-LangChain, or your own API. Admins and superadmins then get a floating **chat button** on every
+LangChain, or your own API. Admins and superadmins then get a **chat button** next to the help button on every
 page; questions are forwarded to the knowledge base through a **webhook** and the answers are
 shown in a chat window.
 
@@ -173,7 +173,7 @@ assistant stays off.
    key expect `403`; a `GET` or any other path must be blocked.
 2. **OpReady status:** `GET /api/external-kb/status` (admin session or admin API key) must return
    `"enabled": true`.
-3. **Chat:** sign in as an admin — the chat button appears at the bottom right of every page.
+3. **Chat:** sign in as an admin — the chat button (firefighter icon) appears at the top right of every page, next to the **?** help button — in the top banner on mobile.
    Ask a question, then a follow-up that relies on the first answer.
 
 ---

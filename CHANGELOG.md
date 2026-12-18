@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.3.1] - 2026/12/18
+
+- fix: knowledge base chat button — firefighter icon, next to the help button
+
+The chat button showed no icon: the global button padding squashed its
+SVG to nothing.
+
+- New stylised firefighter icon (helmet with front badge and brim, face),
+  line style like the other app icons.
+- Desktop: round teal button at the top right, just left of the floating
+  ? help button, same size and colour; the chat opens below the buttons.
+- Mobile: the button sits in the top banner just before the help icon;
+  the chat fills the screen below the banner.
+- The button stays visible and toggles the chat (shown as active while
+  open). Reopening the chat after moving to another page no longer
+  focuses the text box, so phones don't pop up the keyboard.
+- Mobile banner help icon now centred (it inherited the global button
+  margins). Service worker cache v11 (styles.css changed).
+- Help, README, guide and UAT T32-01 / T32-14 updated; Playwright checks
+  the position on desktop and mobile.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.3.0] - 2026/12/18
 
 - feat: External Knowledge Base assistant (admin chat over a webhook)

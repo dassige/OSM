@@ -4151,6 +4151,7 @@ input:checked + .slider:before { transform: translateX(14px); }
         flex-shrink: 0;
         transition: background 0.15s;
         padding: 0;
+        margin: 0;   /* the global button rule adds margin-right/bottom, which pushed the icon off-centre */
     }
 
     #mobileBannerHelp:hover {

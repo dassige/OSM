@@ -111,12 +111,21 @@
 
     // ── Styles ──────────────────────────────────────────────────────────────
     const CSS = `
-#extKbFab { position: fixed; right: 20px; bottom: 76px; z-index: 2000; width: 50px; height: 50px;
-  border-radius: 50%; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
-  background: var(--info); color: #fff; box-shadow: 0 4px 10px var(--shadow); transition: transform .2s; }
-#extKbFab:hover { transform: translateY(-3px); }
-#extKbPanel { position: fixed; right: 20px; bottom: 20px; z-index: 2500; width: 400px; max-width: calc(100vw - 40px);
-  height: min(620px, calc(100vh - 40px)); display: none; flex-direction: column; overflow: hidden;
+/* Desktop: round button at the top right, just left of the floating help button
+   (#globalHelpBtn: top 7px, right 20px, 45px) — same size and colour, 6px apart.
+   The global button rule adds padding/margins, so both are reset here. */
+#extKbFab { position: fixed; top: 7px; right: 71px; z-index: 2000; width: 45px; height: 45px;
+  margin: 0; padding: 0; border-radius: 50%; border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  background-color: var(--info); color: #fff; box-shadow: 0 4px 6px rgba(0,0,0,.3);
+  transition: transform .2s, background-color .2s; }
+#extKbFab:hover { background-color: #138496; transform: scale(1.1); }
+#extKbFab.active { box-shadow: 0 0 0 3px var(--bg-card), 0 0 0 5px var(--info); }
+body.extkb-no-help #extKbFab { right: 20px; }
+/* Mobile: the help button lives in the top banner, so the chat button does too (hidden elsewhere) */
+#extKbBannerBtn { display: none; }
+#extKbPanel { position: fixed; right: 20px; top: 60px; z-index: 2500; width: 400px; max-width: calc(100vw - 40px);
+  height: min(620px, calc(100vh - 80px)); display: none; flex-direction: column; overflow: hidden;
   background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-color);
   border-radius: 12px; box-shadow: 0 10px 30px var(--shadow); }
 #extKbPanel.open { display: flex; }
@@ -149,12 +158,19 @@
 .extkb-note { font-size: .75em; color: var(--text-muted); }
 .extkb-foot-row button { margin: 0; }
 @media (max-width: 768px) {
-  #extKbFab { bottom: 70px; width: 46px; height: 46px; }
-  #extKbPanel { left: 0; right: 0; bottom: 0; top: 56px; width: auto; max-width: none; height: auto; border-radius: 0; }
+  body.has-mobile-banner #extKbFab { display: none !important; }
+  #extKbBannerBtn { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px;
+    margin: 0; padding: 0; background: transparent; border: none; color: #fff; cursor: pointer;
+    border-radius: 50%; flex-shrink: 0; transition: background .15s; }
+  #extKbBannerBtn:hover, #extKbBannerBtn.active { background: rgba(255,255,255,.18); }
+  #extKbPanel { left: 0; right: 0; bottom: 0; top: 56px; width: auto; max-width: none; height: auto;
+    border-radius: 0; border-left: none; border-right: none; }
+  body:not(.has-mobile-banner) #extKbPanel { top: 60px; }
 }
-@media print { #extKbFab, #extKbPanel { display: none !important; } }`;
+@media print { #extKbFab, #extKbBannerBtn, #extKbPanel { display: none !important; } }`;
 
-    const ICON_CHAT = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
+    // Stylised firefighter: helmet dome with front badge and wide brim, face below.
+    const iconFirefighter = (size) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 0 1 15 0"/><path d="M1.5 12h21"/><path d="M10 2.5h4v3.8l-2 1.7-2-1.7z"/><path d="M6.5 12v1.5a5.5 5.5 0 0 0 11 0V12"/><path d="M9.8 14.4h.01M14.2 14.4h.01"/><path d="M10 16.9q2 1.4 4 0"/></svg>`;
     const ICON_NEW = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
     const ICON_CLOSE = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
 
@@ -170,12 +186,23 @@
         style.textContent = CSS;
         document.head.appendChild(style);
 
-        const fab = document.createElement('button');
-        fab.id = 'extKbFab';
-        fab.type = 'button';
-        fab.title = `Ask the ${kbName}`;
-        fab.setAttribute('aria-label', fab.title);
-        fab.innerHTML = ICON_CHAT;
+        const makeButton = (id, iconSize) => {
+            const b = document.createElement('button');
+            b.id = id;
+            b.type = 'button';
+            b.title = `Ask the ${kbName}`;
+            b.setAttribute('aria-label', b.title);
+            b.setAttribute('aria-expanded', 'false');
+            b.innerHTML = iconFirefighter(iconSize);
+            b.addEventListener('click', () => setOpen(!state.open, true));
+            return b;
+        };
+        const fab = makeButton('extKbFab', 30);
+        if (!document.getElementById('globalHelpBtn')) document.body.classList.add('extkb-no-help');
+        // Mobile banner (injected by help.js): sit just before its help button
+        const bannerHelp = document.getElementById('mobileBannerHelp');
+        const bannerBtn = bannerHelp ? makeButton('extKbBannerBtn', 26) : null;
+        if (bannerBtn) bannerHelp.parentNode.insertBefore(bannerBtn, bannerHelp);
 
         const panel = document.createElement('div');
         panel.id = 'extKbPanel';
@@ -201,7 +228,7 @@
         document.body.appendChild(fab);
         document.body.appendChild(panel);
         els = {
-            fab, panel,
+            buttons: [fab, bannerBtn].filter(Boolean), panel,
             body: panel.querySelector('#extKbBody'),
             input: panel.querySelector('#extKbInput'),
             send: panel.querySelector('#extKbSend'),
@@ -209,7 +236,6 @@
         };
         els.input.maxLength = maxChars;
 
-        fab.addEventListener('click', () => setOpen(!state.open));
         panel.querySelector('#extKbClose').addEventListener('click', () => setOpen(false));
         panel.querySelector('#extKbNew').addEventListener('click', newConversation);
         els.send.addEventListener('click', send);
@@ -224,15 +250,15 @@
 
         render();
         updateCount();
-        if (state.open) setOpen(true);
+        if (state.open) setOpen(true, false);   // reopened after navigation: no focus (no keyboard pop-up on phones)
     }
 
-    function setOpen(open) {
+    function setOpen(open, focus) {
         state.open = open;
         saveState();
         els.panel.classList.toggle('open', open);
-        els.fab.style.display = open ? 'none' : 'flex';
-        if (open) { scrollToEnd(); els.input.focus(); }
+        els.buttons.forEach(b => { b.classList.toggle('active', open); b.setAttribute('aria-expanded', String(open)); });
+        if (open) { scrollToEnd(); if (focus) els.input.focus(); }
     }
 
     function updateCount() {
