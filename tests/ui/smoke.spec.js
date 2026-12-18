@@ -120,7 +120,7 @@ test.describe('Smoke — authenticated pages', () => {
       const body = route.request().postDataJSON();
       asked.push(body);
       route.fulfill({ json: {
-        answer: 'You need:\n* **Chaps**\n* Helmet <img src=x onerror="window.__xss=1">',
+        answer: 'You need:\n* **Chaps**\n* Helmet <img src=x onerror="window.__xss=1">\n    * with earmuffs\n    * and visor\n* Gloves',
         sources: [{ title: 'Chainsaw.pdf', url: 'javascript:alert(1)' }],
         conversationId: body.conversationId,
       } });
@@ -137,6 +137,8 @@ test.describe('Smoke — authenticated pages', () => {
     await page.press('#extKbInput', 'Enter');
     const bot = page.locator('#extKbPanel .extkb-bot').first();
     await expect(bot.locator('li strong')).toHaveText('Chaps');
+    await expect(bot.locator(':scope > ul > li')).toHaveCount(3);              // nested items stay inside "Helmet"
+    await expect(bot.locator('li li')).toHaveText(['with earmuffs', 'and visor']);
     await expect(bot).toContainText('<img src=x');                 // shown as text, not rendered
     await expect(bot.locator('img')).toHaveCount(0);
     await expect(bot.locator('.extkb-sources a')).toHaveCount(0);  // javascript: URL is not a link

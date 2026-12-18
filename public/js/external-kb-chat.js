@@ -61,29 +61,51 @@
             '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
         return s;
     }
+    // Lists nest by indentation: an item indented 2+ spaces deeper than the previous level opens
+    // a sub-list inside the open <li>; a shallower item closes levels until its own. A blank line
+    // between items keeps the list going; an indented plain line continues the open item.
     function renderMarkdown(md) {
-        const lines = String(md).replace(/\r\n/g, '\n').split('\n');
-        let html = '', list = null, para = [];
+        const lines = String(md).replace(/\r\n/g, '\n').replace(/\t/g, '    ').split('\n');
+        const stack = [];            // open lists, outermost first: { type: 'ul' | 'ol', indent }
+        let html = '', para = [], blankSeen = false;
         const flushPara = () => { if (para.length) { html += `<p>${para.map(inline).join('<br>')}</p>`; para = []; } };
-        const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
+        const closeLevel = () => { html += `</li></${stack.pop().type}>`; };
+        const closeLists = () => { while (stack.length) closeLevel(); };
         for (const raw of lines) {
             const line = raw.trimEnd();
             let m;
-            if (!line.trim()) { flushPara(); closeList(); continue; }
-            if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
-                flushPara(); if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; }
-                html += `<li>${inline(m[1])}</li>`; continue;
+            if (!line.trim()) { flushPara(); blankSeen = true; continue; }
+            const wasBlank = blankSeen;
+            blankSeen = false;
+            if ((m = line.match(/^(\s*)(?:([-*•])|\d+[.)])\s+(.*)$/))) {
+                flushPara();
+                const indent = m[1].length, type = m[2] ? 'ul' : 'ol';
+                while (stack.length > 1 && indent < stack[stack.length - 1].indent - 1) closeLevel();
+                const top = stack[stack.length - 1];
+                if (!top || indent > top.indent + 1) {                 // first item, or one level deeper
+                    html += `<${type}>`;
+                    stack.push({ type, indent });
+                } else if (top.type !== type) {                        // same level, other list type
+                    closeLevel();
+                    html += `<${type}>`;
+                    stack.push({ type, indent });
+                } else {
+                    html += '</li>';                                   // sibling item
+                }
+                html += `<li>${inline(m[3])}`;
+                continue;
             }
-            if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
-                flushPara(); if (list !== 'ol') { closeList(); html += '<ol>'; list = 'ol'; }
-                html += `<li>${inline(m[1])}</li>`; continue;
+            if (stack.length && !wasBlank && /^\s+/.test(line)) {      // continuation of the open item
+                html += `<br>${inline(line.trim())}`;
+                continue;
             }
+            closeLists();
             if ((m = line.match(/^#{1,6}\s+(.*)$/))) {
-                flushPara(); closeList(); html += `<p><strong>${inline(m[1])}</strong></p>`; continue;
+                flushPara(); html += `<p><strong>${inline(m[1])}</strong></p>`; continue;
             }
-            closeList(); para.push(line);
+            para.push(line);
         }
-        flushPara(); closeList();
+        flushPara(); closeLists();
         return html;
     }
 
@@ -108,6 +130,8 @@
 .extkb-msg { max-width: 88%; padding: 8px 11px; border-radius: 10px; line-height: 1.45; font-size: .93em; overflow-wrap: anywhere; }
 .extkb-msg p { margin: 0 0 6px; } .extkb-msg p:last-child { margin-bottom: 0; }
 .extkb-msg ul, .extkb-msg ol { margin: 4px 0 6px; padding-left: 20px; }
+.extkb-msg li ul, .extkb-msg li ol { margin: 2px 0; padding-left: 18px; }
+.extkb-msg li ul { list-style-type: circle; }
 .extkb-msg code { background: var(--bg-hover); padding: 0 3px; border-radius: 3px; }
 .extkb-msg a { color: var(--primary); }
 .extkb-user { align-self: flex-end; background: var(--primary); color: #fff; white-space: pre-wrap; }
