@@ -2,6 +2,44 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.3.3] - 2026/12/21
+
+- feat: AI form generation prompt built from the live form schema
+
+The AI help in Manage Forms had a hand-written prompt that no longer
+matched the form schema. It asked for a form id that doesn't exist and
+left out points, pass mark and pass-mark type, so Import All rejected
+AI-generated files. It also gave no answer-key or marking-guide rules.
+
+- Validator: each field in the Joi formSchema
+  (middleware/validation.js) now has a .description(). The form's
+  database id is marked .meta({ internal: true }) and left out of the
+  schema.
+- New services/form-schema-doc.js: turns the Joi rules into a JSON
+  Schema (draft 2020-12), including the conditional options rule as
+  if/then/else. Also holds a small valid example form that uses every
+  question type.
+- New GET /api/forms/schema (admin): returns { schema, example }.
+- Manage Forms AI help: the prompt is built when the window opens from
+  the live schema, the example and the brigade's default pass mark and
+  attempts. It is organised in labelled sections (role, task, own
+  instructions, process, question rules, marking guide for paragraph
+  questions, output format, final check). Adds a Copy Prompt button and
+  an updated workflow.
+- Fix: Import into Editor now keeps the pass mark, attempts and
+  member-results settings from the imported file instead of dropping
+  them.
+- Tests: new tests/form-schema-doc.test.js checks the schema against
+  the validator, that every field has a description, and that the
+  example passes and uses every question type. Route tests added in
+  tests/forms.test.js, and a Playwright test opens the AI help.
+- Docs: OpenAPI, Postman and Newman collections, help.js, UAT T05-21 and
+  T05-22 (md + csv), README, CLAUDE.md. AI_FORM_GENERATION.md now points
+  to the in-app prompt and explains how to maintain the schema
+  descriptions.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.3.2] - 2026/12/21
 
 - 
