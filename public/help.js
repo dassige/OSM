@@ -98,7 +98,12 @@ const helpContent = {
             </ul>
 
             <h3>4. AI Assistance</h3>
-            <p>Click the purple <strong>AI</strong> button to generate a form structure from raw text. You can copy a prompt, paste it into ChatGPT/Gemini along with your training PDF, and import the resulting JSON code.</p>
+            <ul>
+                <li>Click the purple <strong>AI</strong> button and <strong>Copy Prompt</strong>. Paste it into an AI chat (Gemini, ChatGPT, Claude…) and attach the training document.</li>
+                <li>The prompt's form schema is built from this server's current form rules, so it always matches this version. The pass mark and attempts default to the brigade settings.</li>
+                <li>Save the AI's reply as a <code>.json</code> file, click <strong>+</strong>, then <strong>Import into Editor</strong>. The pass mark and attempts in the file are imported too.</li>
+                <li>Check every question and answer key against the source, try it with <strong>Test</strong>, then <strong>Save</strong>. AI output can be wrong.</li>
+            </ul>
         `
     },
 

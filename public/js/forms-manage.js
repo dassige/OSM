@@ -478,9 +478,19 @@ function importSingleForm(input) {
       if (!data.name || !Array.isArray(data.structure))
         throw new Error("Invalid form format");
 
-      // Populate editor
+      // Populate editor. Settings the file carries (exports, AI-generated forms) replace
+      // the current ones; settings it leaves out keep the open form's values or the defaults.
+      const base = currentForm || {
+        min_score: uiConfig?.defaultMinScore,
+        min_score_type: uiConfig?.defaultMinScoreType,
+        max_tries: uiConfig?.defaultMaxTries,
+      };
+      const settings = {};
+      ["min_score", "min_score_type", "max_tries", "member_results_view", "member_results_hours"]
+        .forEach((k) => { if (data[k] !== undefined && data[k] !== null && data[k] !== "") settings[k] = data[k]; });
       loadEditor({
-        ...currentForm, // Keep ID if exists (overwrite fields)
+        ...base, // Keep ID if exists (overwrite fields)
+        ...settings,
         name: data.name,
         intro: data.intro || "",
         status: data.status || 0,
@@ -897,21 +907,95 @@ window.addOptionRow = function (btn) {
   div.innerHTML = generateOptionRow(type, fieldId, "");
   container.appendChild(div.firstElementChild);
 };
-window.copyAiPrompt = function () {
-  const promptElement = document.querySelector("#aiHelpModal .code-block");
-  if (!promptElement) return;
+// --- AI Form Generation prompt ---
+// The JSON Schema and example come from GET /api/forms/schema, which generates them
+// from the server's form validation rules, so the prompt follows schema changes.
+let aiPromptText = null;
 
-  const text = promptElement.innerText;
+function buildAiPrompt(schema, example) {
+  const minScore = uiConfig?.defaultMinScore ?? 80;
+  const minScoreType = uiConfig?.defaultMinScoreType || "percentage";
+  const maxTries = uiConfig?.defaultMaxTries ?? 1;
+  return `<role>
+You are an experienced Fire and Emergency New Zealand (FENZ) training officer who designs skill verification assessments for volunteer firefighters. You write fair, unambiguous questions that check whether a member can apply the content safely on the fireground.
+</role>
+
+<task>
+Read the attached source document(s) and create ONE skill verification form that checks a member knows the operationally important content. Return it as a single JSON object that OpReady can import.
+</task>
+
+<my_instructions>
+None. Use the defaults below.
+</my_instructions>
+
+<process>
+Work through these steps before you write the output. Do not include your notes in the answer.
+1. Read all the attached material first.
+2. List the key competencies: safety-critical actions, mandatory procedures, roles and responsibilities, limits and thresholds, and terms a firefighter must know.
+3. Write 8–15 questions (unless my instructions say otherwise) that cover those competencies, weighted towards safety-critical content, in the order the document presents them.
+4. Check every question and answer key against the source text, then output the JSON.
+</process>
+
+<question_rules>
+- Base every question and answer only on the attached documents. Do not use outside knowledge, and do not invent procedures, numbers or terms. Skip any topic the source leaves unclear.
+- Test understanding and application, not trivia: no page numbers, document dates or word-for-word recall. Short practical scenarios ("You are first on scene and …") are encouraged.
+- Mix the question types: mostly "radio", some "checkboxes", a few "boolean", and 1–3 "text_multi" for things a member must explain in their own words.
+- radio: 3–4 options with exactly one correct. Wrong options must be plausible to an untrained member, similar in length and style to the correct one, and clearly wrong according to the source.
+- checkboxes: 4–7 options with at least 2 correct. Each wrong pick deducts points, so every option must be clearly right or clearly wrong according to the source; no half-true statements. Say "Select all that apply" in the question.
+- Never use "All of the above", "None of the above" or combined options such as "A and B".
+- boolean: a clear statement with a Yes/No answer. Avoid negatives and double negatives.
+- text_multi: correctAnswer is the marking guide an AI examiner uses to grade the member's written answer. Write one key point per line, each with its share of the points, e.g. "- Stop work and make the area safe (1 pt)", and end with "Accept equivalent wording." The shares must add up to the question's points.
+- points: 1 for a single fact, 2 for checkboxes and scenario questions, 2–4 for text_multi. Give safety-critical questions more weight.
+- Use NZ English, and FENZ terms and abbreviations as the source writes them.
+- intro: 1–3 sentences in a <p> saying what the form verifies, naming the source document (title and reference).
+</question_rules>
+
+<output_format>
+- Return only the JSON object: no markdown code fences, no comments, no text before or after it.
+- It must validate against the JSON Schema in <json_schema>. Use only the properties defined there and follow each property's description.
+- Every question id must be unique and match the pattern in the schema.
+- correctAnswer must repeat the option text exactly, character for character.
+- Set status to 0, min_score to ${minScore}, min_score_type to "${minScoreType}" and max_tries to ${maxTries}, unless my instructions say otherwise. Leave out member_results_view and member_results_hours.
+</output_format>
+
+<json_schema>
+${JSON.stringify(schema, null, 2)}
+</json_schema>
+
+<example>
+A small valid form showing the shape and each question type. Your content must come from the attached documents, not from this example.
+${JSON.stringify(example, null, 2)}
+</example>
+
+<final_check>
+Before you answer, confirm: the output is valid JSON; every correctAnswer matches its options exactly; ids are unique and valid; every answer is supported by the source; no "all/none of the above" options; text_multi point shares add up to the question's points.
+</final_check>`;
+}
+
+async function openAiHelp() {
+  openModal("aiHelpModal");
+  if (aiPromptText) return;
+  const block = document.getElementById("aiPromptBlock");
+  const copyBtn = document.getElementById("btnCopyAiPrompt");
+  try {
+    const res = await fetch("/api/forms/schema");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to load the form schema");
+    aiPromptText = buildAiPrompt(data.schema, data.example);
+    block.textContent = aiPromptText;
+    copyBtn.disabled = false;
+  } catch (e) {
+    block.textContent = "Could not load the form schema. Close this window and try again.";
+    showToast("Could not load the form schema: " + e.message, "error");
+  }
+}
+
+window.copyAiPrompt = function () {
+  if (!aiPromptText) return;
   navigator.clipboard
-    .writeText(text)
-    .then(() => {
-      if (window.showToast) {
-        showToast("Prompt copied to clipboard!", "success");
-      }
-    })
-    .catch((err) => {
-      console.error("Failed to copy: ", err);
-    });
+    .writeText(aiPromptText)
+    .then(() => showToast("Prompt copied to clipboard!", "success"))
+    .catch(() => showToast("Could not copy - select the prompt text and copy it manually.", "warning"));
 };
 /**
  * Sums all 'field-points' inputs and updates the header display.

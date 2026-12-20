@@ -1,41 +1,35 @@
 ﻿# Generating Forms with AI
 
-This guide explains how to use an AI (like Gemini) to generate valid JSON form definitions for the **OpReady** using operational documentation as a source.
+OpReady can turn an operational document (an OI, manual or procedure) into a skill verification form with the help of any AI chat assistant (Gemini, ChatGPT, Claude, …).
 
-## Workflow Overview
-1. **Prepare Source Documents:** Gather the technical manuals or operational instructions (OIs) you want to test members on.
-2. **Use the Prompt:** Provide the prompt below to an AI along with your documents.
-3. **Download JSON:** Save the AI's output as a `.json` file.
-4. **Import to Manager:** Go to **Manage Forms** in the web interface and use the "Import into Editor" tool.
+The prompt is **not** kept in this file. It is built inside the app, so it always matches the running version:
 
----
+- The **JSON Schema** in the prompt is generated at runtime from the server's form validation rules (`middleware/validation.js` → `services/form-schema-doc.js` → `GET /api/forms/schema`). Each field's explanation comes from the `.description()` text on the Joi rule.
+- The **example form** in the prompt is checked against the same rules by `tests/form-schema-doc.test.js`, so it can't go stale.
+- The **pass mark, pass mark type and attempts** default to the brigade settings (`DEFAULT_MIN_SCORE`, `DEFAULT_MIN_SCORE_TYPE`, `DEFAULT_MAX_TRIES`).
 
-## Technical Specification Prompt
-Copy and paste the text below into an AI chat session. Attach your source documents to the same message.
+## Workflow
 
-> **Role:** You are an expert technical analyst for Fire and Emergency New Zealand (FENZ).
->
-> **Task:** Analyze the attached document(s) and generate a comprehensive skill verification questionnaire in JSON format.
->
-> **JSON Schema Specification:**
-> The output must be a single JSON object with these keys:
-> - `id`: Unique string following the regexp `(^fld_[a-z0-9]+$)`.
-> - `name`: Concise title for the form (e.g., "OI (IS1) - Operational Safety").
-> - `intro`: Brief HTML introduction explaining the purpose.
-> - `structure`: An array of question objects, each containing:
->     - `id`: Unique string following the regexp `(^fld_[a-z0-9]+$)`.
->     - `type`: One of: `text_multi` (Paragraph), `radio` (Single choice), `checkboxes` (Multiple response), or `boolean` (Yes/No).
->     - `description`: The question text (HTML allowed).
->     - `required`: Boolean (set to `true`).
->     - `options`: Array of strings (for `radio` and `checkboxes` only).
->     - `renderAs`: String (`radio` or `dropdown`).
->     - `correctAnswer`: String (or Array for checkboxes) representing the accurate response based on the document.
->
-> **Constraint:** Provide ONLY the raw JSON object. No conversational text.
+1. Open **Manage Forms** and click the purple **AI** button.
+2. Click **Copy Prompt**. Paste it into an AI chat and attach the source document. Optionally replace the line inside `<my_instructions>` with your own requirements (number of questions, sections to focus on, a different pass mark).
+3. Save the AI's reply as a `.json` file.
+4. In Manage Forms click **+**, then **Import into Editor** and choose the file.
+5. Check every question and answer key against the source, use **Test** to try the scoring, then **Save**. The form is imported as a draft (disabled). Enable it once it has been reviewed.
 
----
+## Using the schema directly
 
-## Best Practices
-- **Question Variety:** Ensure the documents provide enough detail for at least 5-10 questions.
-- **HTML Formatting:** Use `<strong>` and `<ul>` tags in the `intro` and `description` fields to improve readability.
-- **Validation:** Always preview the form in the **Forms Manager** after importing to verify formatting and answer keys.
+AI tools with a structured-output (JSON Schema) mode can be given the schema itself, which guarantees well-formed output:
+
+```
+GET /api/forms/schema      (admin session or X-API-Key with admin role)
+→ { "schema": { …JSON Schema… }, "example": { …valid form… } }
+```
+
+## Changing the form schema
+
+When you add or change a rule in `formSchema` (`middleware/validation.js`):
+
+- Give every new field a `.description()`: it becomes the field's explanation in the AI prompt. `tests/form-schema-doc.test.js` fails if a published field has none.
+- Mark fields that authors must not set with `.meta({ internal: true })` to leave them out of the schema.
+- If you add a question type, add it to `FORM_EXAMPLE` in `services/form-schema-doc.js`. The test checks that the example covers every type.
+- The prompt's writing guidance (question rules, rubric style) lives in `buildAiPrompt()` in `public/js/forms-manage.js`.

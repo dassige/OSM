@@ -191,6 +191,19 @@ test.describe('Smoke — authenticated pages', () => {
     expect(errors, `JS errors in the mobile knowledge base chat:\n${errors.join('\n')}`).toEqual([]);
   });
 
+  test('Forms Manage — AI help builds the prompt from the live form schema', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    await loadPage(page, '/forms-manage.html');
+    await page.click('button[title="Generate a form from a document with AI"]');
+    const prompt = page.locator('#aiPromptBlock');
+    await expect(prompt).toContainText('<json_schema>');
+    await expect(prompt).toContainText('"^fld_[a-z0-9]+$"');   // pattern taken from the server's validator
+    await expect(prompt).toContainText('"checkboxes"');
+    await expect(prompt).toContainText('<example>');
+    await expect(page.locator('#btnCopyAiPrompt')).toBeEnabled();
+    expect(errors, `JS errors in the AI form generation help:\n${errors.join('\n')}`).toEqual([]);
+  });
+
   test('System Tools — AMS tab shows the data loaded from / up to dates', async ({ page }) => {
     const errors = attachErrorListeners(page);
     await page.route('**/api/ams/summary', (route) => route.fulfill({ json: {

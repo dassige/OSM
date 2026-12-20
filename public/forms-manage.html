@@ -84,9 +84,9 @@
                             </svg> <span>All</span>
                         </button>
 
-                        <button onclick="openModal('aiHelpModal')" class="btn-sm btn-purple"
+                        <button onclick="openAiHelp()" class="btn-sm btn-purple"
                             style="flex: 0 0 34px; font-weight:bold; padding: 0; height: 32px;"
-                            title="AI Form Generation Help">AI</button>
+                            title="Generate a form from a document with AI">AI</button>
                     </div>
                 </div>
 
@@ -233,7 +233,7 @@
     </div>
 
     <div id="aiHelpModal" class="modal">
-        <div class="modal-content" style="max-width: 600px;">
+        <div class="modal-content" style="max-width: 720px;">
             <span class="close-btn" onclick="closeModal('aiHelpModal')">&times;</span>
             <h2 style="margin-top:0; color: #6f42c1; display: flex; align-items: center; gap: 10px;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -248,48 +248,22 @@
                 AI Form Generation Assistant
             </h2>
             <div class="help-body">
-                <h1 id="generating-forms-with-ai">Generating Forms with AI</h1>
-                <p>This guide explains how to use an AI (like Gemini) to generate valid JSON form definitions for
-                    the <strong>OpReady Manager</strong> using operational documentation as a source.</p>
-                <h2 id="workflow-overview">Workflow Overview</h2>
+                <h3 style="margin-top:0;">How to generate a form with AI</h3>
                 <ol>
-                    <li><strong>Prepare Source Documents:</strong> Gather the technical manuals or operational
-                        instructions (OIs) you want to test members on.</li>
-                    <li><strong>Use the Prompt:</strong> Provide the prompt below to an AI along with your
-                        documents.</li>
-                    <li><strong>Download JSON:</strong> Save the AI&#39;s output as a <code>.json</code> file.</li>
-                    <li><strong>Import to Manager:</strong> Go to <strong>Manage Forms</strong> in the web interface
-                        and use the &quot;Import into Editor&quot; tool.</li>
+                    <li><strong>Get the source:</strong> the OI, manual or procedure (PDF or text) you want to test members on.</li>
+                    <li><strong>Copy the prompt</strong> below and paste it into an AI chat (Gemini, ChatGPT, Claude, …). Attach the source document to the same message. Optionally replace the line inside <code>&lt;my_instructions&gt;</code> with your own requirements, e.g. the number of questions or the sections to focus on.</li>
+                    <li><strong>Save the reply</strong> as a <code>.json</code> file.</li>
+                    <li><strong>Import it:</strong> click <strong>+</strong> to start a new form, then use <strong>Import into Editor</strong> in the editor toolbar.</li>
+                    <li><strong>Review before saving:</strong> check every question and answer key against the source, use <strong>Test</strong> to try the scoring, then <strong>Save</strong>. The form is imported as a draft (disabled).</li>
                 </ol>
-                <hr>
-                <h2 id="technical-specification-prompt">Technical Specification Prompt</h2>
-                <p>Copy and paste the text below into an AI chat session. Attach your source documents to the same message.</p>
-                <div class="code-block" style="cursor:pointer; margin: 15px 0;" onclick="copyAiPrompt()" title="Click to copy">
-**Role:** You are an expert technical analyst for Fire and Emergency New Zealand (FENZ).
-
-**Task:** Analyze the attached document(s) and generate a comprehensive skill verification questionnaire in JSON format.
-
-**JSON Schema Specification:**
-The output must be a single JSON object with these keys:
-- `id`: Unique string following the regexp `(^fld_[a-z0-9]+$)`.
-- `name`: Concise title for the form (e.g., "OI (IS1) - Operational Safety").
-- `intro`: Brief HTML introduction explaining the purpose.
-- `structure`: An array of question objects, each containing:
-  - `id`: Unique string following the regexp `(^fld_[a-z0-9]+$)`.
-  - `type`: One of: `text_multi` (Paragraph), `radio` (Single choice), `checkboxes` (Multiple response), or `boolean` (Yes/No).
-  - `description`: The question text (HTML allowed).
-  - `required`: Boolean (set to `true`).
-  - `options`: Array of strings (for `radio` and `checkboxes` only).
-  - `renderAs`: String (`radio` or `dropdown`).
-  - `correctAnswer`: String (or Array for checkboxes) representing the accurate response based on the document.
-
-**Constraint:** Provide ONLY the raw JSON object. No conversational text.
-                </div>
-                <p style="font-size: 0.85em; color: var(--text-muted);"><em>Tip: Clicking the box above copies the prompt. Paste
-                        it into an AI chat and upload your source PDF/OI.</em></p>
+                <p style="font-size: 0.85em; color: var(--text-muted);">The JSON Schema and example in the prompt are generated from this server's current form rules, and the pass mark and attempts default to this brigade's settings, so the prompt always matches this version of OpReady.</p>
+                <h3>Prompt</h3>
+                <pre id="aiPromptBlock" class="code-block" style="cursor:pointer; margin: 10px 0; max-height: 40vh; overflow: auto; white-space: pre-wrap;" onclick="copyAiPrompt()" title="Click to copy the prompt">Loading the current form schema…</pre>
+                <p style="font-size: 0.85em; color: var(--text-muted);"><em>Tip: click the box or <strong>Copy Prompt</strong> to copy it. AI output can be wrong: an admin must check every answer key before the form is enabled.</em></p>
             </div>
             <div class="modal-actions-right">
-                <button onclick="closeModal('aiHelpModal')" class="btn-secondary">Close</button>
+                <button onclick="closeModal('aiHelpModal')" class="btn-secondary" title="Close the AI form generation help">Close</button>
+                <button id="btnCopyAiPrompt" onclick="copyAiPrompt()" class="btn-primary" title="Copy the AI prompt to the clipboard" disabled>Copy Prompt</button>
             </div>
         </div>
     </div>

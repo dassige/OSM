@@ -22,6 +22,10 @@ jest.mock('../middleware/validation', () => ({
     validateBulkData: (req, res, next) => next(),
 }));
 
+jest.mock('../services/form-schema-doc', () => ({
+    getFormAuthoringSchema: jest.fn(),
+}));
+
 jest.mock('../middleware/rate-limiter', () => ({
     aiTestLimiter: (req, res, next) => next(),
 }));
@@ -38,6 +42,7 @@ jest.mock('../config', () => ({
 const db = require('../services/db');
 const config = require('../config');
 const formsService = require('../services/forms-service');
+const formSchemaDoc = require('../services/form-schema-doc');
 const formRoutes = require('../routes/api/forms');
 
 const app = createTestApp({ path: '/api/forms', router: formRoutes });
@@ -165,5 +170,28 @@ describe('Form scoring and member-results settings', () => {
         expect(res.status).toBe(200);
         const body = JSON.parse(res.text);
         expect(body).toMatchObject(settings);
+    });
+});
+
+describe('GET /api/forms/schema (AI Form Generation prompt)', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    it('returns the generated schema and example, not a form lookup', async () => {
+        formSchemaDoc.getFormAuthoringSchema.mockReturnValue({ schema: { type: 'object' }, example: { name: 'X' } });
+
+        const res = await request(app).get('/api/forms/schema');
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ schema: { type: 'object' }, example: { name: 'X' } });
+        expect(formsService.getFormById).not.toHaveBeenCalled();
+    });
+
+    it('returns 500 with an error message when generation fails', async () => {
+        formSchemaDoc.getFormAuthoringSchema.mockImplementation(() => { throw new Error('boom'); });
+
+        const res = await request(app).get('/api/forms/schema');
+
+        expect(res.status).toBe(500);
+        expect(res.body).toEqual({ error: 'boom' });
     });
 });

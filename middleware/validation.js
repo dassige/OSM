@@ -1,43 +1,65 @@
 const Joi = require("joi");
 
+// The .description() texts below are also published as the form JSON Schema
+// (GET /api/forms/schema → services/form-schema-doc.js) that the Manage Forms
+// "AI Form Generation" prompt embeds. Keep them accurate when changing a rule, and give
+// any new field a description so AI-generated forms learn about it. Fields marked
+// .meta({ internal: true }) are left out of that schema (not for authors to set).
 const formSchema = Joi.object({
   id: Joi.alternatives()
     .try(Joi.number(), Joi.string().pattern(/^fld_[a-z0-9]+$/))
-    .optional(),
-  name: Joi.string().required().trim().max(255),
-  intro: Joi.string().allow("").default(""),
-  status: Joi.number().valid(0, 1).default(0),
-  min_score: Joi.number().min(0).required(),
-  min_score_type: Joi.string().valid("number", "percentage").required(),
-  max_tries: Joi.number().min(1).default(1),
+    .optional()
+    .meta({ internal: true }),
+  name: Joi.string().required().trim().max(255)
+    .description('Form title shown to members, e.g. "IS1 - Operational Safety".'),
+  intro: Joi.string().allow("").default("")
+    .description("Introduction shown above the questions, as simple HTML (<p>, <strong>, <em>, <ul>/<li>, <a>). State what the form verifies and name the source document."),
+  status: Joi.number().valid(0, 1).default(0)
+    .description("1 = active (can be issued to members), 0 = draft. Use 0 so an admin reviews the form before enabling it."),
+  min_score: Joi.number().min(0).required()
+    .description("Pass mark, read according to min_score_type."),
+  min_score_type: Joi.string().valid("number", "percentage").required()
+    .description('"percentage" = min_score is a % of the total points; "number" = min_score is a raw points total.'),
+  max_tries: Joi.number().min(1).default(1)
+    .description("How many attempts a member gets before the form is failed."),
   // What a member sees when they reopen the link of a form they passed, and for how
   // many hours after it was accepted (0 = no limit).
-  member_results_view: Joi.string().valid("none", "answers", "full").default("none"),
-  member_results_hours: Joi.number().integer().min(0).max(8760).default(0),
+  member_results_view: Joi.string().valid("none", "answers", "full").default("none")
+    .description('What a member who passed sees when reopening the link: "none" = nothing, "answers" = score and own answers marked right/wrong, "full" = also the correct answers.'),
+  member_results_hours: Joi.number().integer().min(0).max(8760).default(0)
+    .description("For how many hours after acceptance the results can be seen (0 = no limit)."),
   structure: Joi.array()
     .items(
       Joi.object({
         id: Joi.string()
           .pattern(/^fld_[a-z0-9]+$/)
-          .required(),
+          .required()
+          .description('Unique question id: "fld_" followed by lowercase letters and digits only (no further underscores), e.g. "fld_is1hazard01".'),
         type: Joi.string()
           .valid("text_multi", "radio", "checkboxes", "boolean")
-          .required(),
-        description: Joi.string().required(),
-        required: Joi.boolean().required(),
+          .required()
+          .description('"radio" = single choice (exactly one correct option); "checkboxes" = multiple response (several correct options; each wrong pick deducts points); "boolean" = Yes/No; "text_multi" = paragraph answer graded by AI against the reference answer.'),
+        description: Joi.string().required()
+          .description("The question text, as simple HTML (<p>, <strong>, <em>, <ul>/<li>, <br>)."),
+        required: Joi.boolean().required()
+          .description("Whether the member must answer. Use true for scored questions."),
         options: Joi.when("type", {
           is: Joi.valid("radio", "checkboxes"),
           then: Joi.array().items(Joi.string()).min(1).required(),
           otherwise: Joi.array().max(0),
-        }),
-        renderAs: Joi.string().valid("radio", "dropdown").optional(),
+        }).description('Answer options as plain text (no HTML). Required for "radio" and "checkboxes"; must be empty or left out for "boolean" and "text_multi".'),
+        renderAs: Joi.string().valid("radio", "dropdown").optional()
+          .description('How "radio" and "boolean" questions are displayed: "radio" buttons (default) or a "dropdown". Ignored for other types.'),
         correctAnswer: Joi.alternatives()
           .try(Joi.string().allow("", null), Joi.array().items(Joi.string()))
-          .optional(),
-        points: Joi.number().min(0).default(1), // Weight for this question
+          .optional()
+          .description('The answer key. "radio": the correct option text, character for character. "checkboxes": an array of the correct option texts, character for character. "boolean": "Yes" or "No". "text_multi": the reference answer / marking guide the AI examiner grades against (key points a full-marks answer contains, with their share of the points).'),
+        points: Joi.number().min(0).default(1) // Weight for this question
+          .description("Weight of this question in the total score. Checkboxes split the points across the correct options."),
       })
     )
-    .required(),
+    .required()
+    .description("The questions, in the order they are shown."),
 }).unknown(true); // Allow other DB fields like public_id during validation
 
 const bulkFormSchema = Joi.array().items(formSchema).min(1).required();
@@ -167,4 +189,4 @@ const validateQuizGame = (req, res, next) => {
     next();
 };
 
-module.exports = { validateForm, validateBulkData, validateMember, validateSkill, validateQuizGame };
+module.exports = { formSchema, validateForm, validateBulkData, validateMember, validateSkill, validateQuizGame };

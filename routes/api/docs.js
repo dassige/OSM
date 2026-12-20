@@ -1800,6 +1800,30 @@ const spec = {
                 }
             }
         },
+        '/api/forms/schema': {
+            get: {
+                tags: ['Forms'],
+                summary: 'Form definition JSON Schema and example (admin)',
+                description: 'Returns a JSON Schema (draft 2020-12) of a form definition file — the shape accepted by POST /api/forms, POST /api/forms/import and the Manage Forms editor import — generated at runtime from the server\'s form validation rules, with a description of every field, plus a small valid example form. Used by the AI Form Generation prompt in Manage Forms; also usable as a structured-output schema for AI tools. Read-only.',
+                responses: {
+                    200: {
+                        description: 'Schema and example',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        schema:  { type: 'object', description: 'JSON Schema of a form definition', additionalProperties: true },
+                                        example: { $ref: '#/components/schemas/Form' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    403: { description: 'Forbidden — admin role required' }
+                }
+            }
+        },
         '/api/forms/test-score': {
             post: {
                 tags: ['Forms'],

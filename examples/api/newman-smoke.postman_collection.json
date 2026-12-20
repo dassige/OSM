@@ -528,6 +528,35 @@
           ]
         },
         {
+          "name": "Get Form Schema",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/forms/schema",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "forms", "schema"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Get Form Schema | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Get Form Schema | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('Get Form Schema | Returns schema and example', () => {",
+                  "  pm.response.to.be.json;",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.schema).to.be.an('object');",
+                  "  pm.expect(body.example).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "List Live Forms",
           "request": {
             "method": "GET",

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.3.2] - 2026/12/21
+
+- 
+
 ## [4.3.1] - 2026/12/18
 
 - fix: knowledge base chat button — firefighter icon, next to the help button

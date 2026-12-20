@@ -8,6 +8,7 @@ const crypto = require("crypto");
 const db = require("../../services/db");
 const config = require("../../config");
 const formsService = require("../../services/forms-service");
+const formSchemaDoc = require("../../services/form-schema-doc");
 const { hasRole } = require("../../middleware/auth");
 const { validateForm, validateBulkData } = require("../../middleware/validation");
 const { aiTestLimiter } = require("../../middleware/rate-limiter");
@@ -46,6 +47,18 @@ router.post("/test-score", hasRole("admin"), aiTestLimiter, async (req, res) => 
     res.json({ achieved, maximum, feedback, aiEnabled });
   } catch (e) {
     logger.error("[Forms] Scoring simulation failed", { error: e.message });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// JSON Schema of a form definition file, generated from the server's validation rules,
+// plus a valid example. Used by the AI Form Generation prompt in Manage Forms.
+// Read-only: no event log entry. Must stay above GET /:id.
+router.get("/schema", hasRole("admin"), (req, res) => {
+  try {
+    res.json(formSchemaDoc.getFormAuthoringSchema());
+  } catch (e) {
+    logger.error("[Forms] Form schema generation failed", { error: e.message });
     res.status(500).json({ error: e.message });
   }
 });

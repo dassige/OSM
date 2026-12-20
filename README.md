@@ -452,7 +452,7 @@ The application includes a self-contained form system designed to replace extern
 
 To speed up the creation of new verification questionnaires, you can use AI to analyze technical documents and generate compatible JSON definitions.
 
-See the [AI Form Generation Guide](AI_FORM_GENERATION.md) for a ready-to-use prompt and detailed instructions.
+In **Manage Forms**, click the purple **AI** button and copy the prompt. Its JSON Schema is generated from the server's form validation rules (`GET /api/forms/schema`), so it always matches the running version. See the [AI Form Generation Guide](AI_FORM_GENERATION.md) for the workflow and for how to keep the schema descriptions up to date.
 
 ### 6\. Anonymous Surveys Workflow
 
@@ -583,7 +583,7 @@ This directory contains JSON definitions for various skill verification question
 
   * **Bulk Import:** You can replace the entire forms database by using the **Import All** tool in the **Forms Manager**.
 
-  * **AI Generation:** A guide and prompt for generating additional form JSONs from FENZ PDFs can be found in `AI_FORM_GENERATION.md`.
+  * **AI Generation:** Generate additional form JSONs from FENZ PDFs with the prompt behind the **AI** button in the Forms Manager; see `AI_FORM_GENERATION.md`.
 
 ### 2\. Template Examples (`/examples/templates/`)
 

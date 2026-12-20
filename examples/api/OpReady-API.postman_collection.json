@@ -2371,6 +2371,27 @@
                                                   }
                                   },
                                   {
+                                      "name":  "Get Form Schema (AI Form Generation)",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "header":  [
+
+                                                                 ],
+                                                      "url":  {
+                                                                  "raw":  "{{baseUrl}}/api/forms/schema",
+                                                                  "host":  [
+                                                                               "{{baseUrl}}"
+                                                                           ],
+                                                                  "path":  [
+                                                                               "api",
+                                                                               "forms",
+                                                                               "schema"
+                                                                           ]
+                                                              },
+                                                      "description":  "Admin — returns `{ schema, example }`: a JSON Schema of a form definition file generated from the server's form validation rules (with a description of every field) and a small valid example form. Used by the AI Form Generation prompt in Manage Forms. Read-only."
+                                                  }
+                                  },
+                                  {
                                       "name":  "Scoring Simulator (Test Score)",
                                       "request":  {
                                                       "method":  "POST",
