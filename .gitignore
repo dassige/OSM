@@ -7,8 +7,10 @@ import-skills.csv
 import-members.csv
 .env
 # Any copy or variant of .env (e.g. .env.copy, .env.copy2, .env.prod) — they hold secrets.
-# .example.env and .generated.env don't match this pattern.
+# .example.env doesn't match this pattern and stays tracked.
 .env.*
+# Written by the setup tool (npm run setup-env) with real values — never commit it.
+.generated.env
 public/resources/logo_dvfb.png
 # Database
 fenz.db*
