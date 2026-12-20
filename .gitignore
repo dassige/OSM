@@ -6,7 +6,9 @@ npm-debug.log
 import-skills.csv
 import-members.csv
 .env
-.env.copy
+# Any copy or variant of .env (e.g. .env.copy, .env.copy2, .env.prod) — they hold secrets.
+# .example.env and .generated.env don't match this pattern.
+.env.*
 public/resources/logo_dvfb.png
 # Database
 fenz.db*
