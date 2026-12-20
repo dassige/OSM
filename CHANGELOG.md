@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.4.1] - 2026/12/21
+
+- fix: Test Lab lists only AI providers that can run a test
+
+The AI Evaluator Test Lab listed every provider. One without its API key
+was shown greyed out ("— not configured"), and Ollama stayed selectable
+without OLLAMA_BASE_URL. A typed test URL is almost always a private
+address that the SSRF check blocks, so that test could never run.
+
+- system-tools.html: the provider list is built from the server's
+  provider catalog. It shows fully configured providers and those
+  missing only their model (Model Name supplies it), and leaves out
+  providers missing a key or OLLAMA_BASE_URL. A saved choice that is no
+  longer listed falls back to the first available provider. With none
+  available, the list says so and the Run button is disabled. The
+  hard-coded options are replaced by a loading placeholder, and the list
+  is right whichever of the saved choice or the catalog loads first.
+- POST /api/system/ai-test: Ollama without OLLAMA_BASE_URL is refused
+  (400) even with a test URL. A blocked test URL is still reported as
+  "Invalid Ollama URL." first. A configured Ollama can still be tested
+  against another public URL.
+- Docs: OpenAPI and Postman ai-test descriptions, help.js Test Lab
+  section, UAT T17-42 updated and new T17-50 (md + csv).
+- Tests: route cases for Ollama without a server URL and for a blocked
+  test URL; the Playwright AI tab test checks which providers are listed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- chore: ignore .generated.env
+- chore: ignore every .env copy (.env.*)
+- feat: Gemini Decision AI provider, chosen in System Tools → AI
+
 ## [4.4.0] - 2026/12/21
 
 - feat: Gemini Decision AI provider, chosen in System Tools → AI

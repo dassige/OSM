@@ -259,11 +259,8 @@
                     <div class="form-group" style="margin:0;">
                         <label>AI Provider</label>
                         <select id="testAiProvider" class="save-pref" data-key="ai_test_provider" style="width:100%;"
-                            title="Select the AI provider to use for evaluation">
-                            <option value="gemini-decision">Google Gemini Decision</option>
-                            <option value="jev">TypeSafe Jev</option>
-                            <option value="gemini">Google Gemini (LLM)</option>
-                            <option value="ollama">Ollama (Local)</option>
+                            title="AI provider to test — only providers the server can run are listed">
+                            <option value="">Loading providers…</option>
                         </select>
                     </div>
 
@@ -716,16 +713,35 @@
             }
         }
 
-        // Test Lab: providers without server settings can't be tested (Ollama can, with a test URL).
+        // Test Lab: list only providers a test can run — fully configured, or missing only
+        // the model (the Model Name field supplies it). Providers missing a key or server
+        // address are left out; the AI Answer Evaluation card above explains them.
         function syncTestLabProviders() {
+            if (!aiSettingsState) return;
             const select = document.getElementById('testAiProvider');
-            Array.from(select.options).forEach(opt => {
-                const p = aiSettingsState.providers.find(x => x.id === opt.value);
-                if (!p) return;
-                const unavailable = !p.configured && p.id !== 'ollama' && p.missing.some(m => !m.endsWith('_MODEL'));
-                opt.disabled = unavailable;
-                opt.textContent = p.label + (unavailable ? ' — not configured' : '');
+            const runBtn = document.getElementById('btnRunAiTest');
+            const runnable = aiSettingsState.providers.filter(p => !p.missing.some(m => !m.endsWith('_MODEL')));
+            const preferred = currentAiPrefs['ai_test_provider'] || select.value;
+
+            select.innerHTML = '';
+            runnable.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = p.label;
+                select.appendChild(opt);
             });
+
+            if (!runnable.length) {
+                select.innerHTML = '<option value="">No AI provider is configured on the server</option>';
+                select.disabled = true;
+                runBtn.disabled = true;
+                runBtn.title = 'No AI provider is configured on the server — it must be enabled by the system administrator';
+                return;
+            }
+            select.disabled = false;
+            runBtn.disabled = false;
+            runBtn.title = 'Run the AI evaluation test with the current configuration';
+            select.value = runnable.some(p => p.id === preferred) ? preferred : runnable[0].id;
             toggleOllamaField(select.value);
         }
 
@@ -759,6 +775,7 @@
                 });
 
                 toggleOllamaField(document.getElementById('testAiProvider').value);
+                syncTestLabProviders(); // the provider list may have loaded first
 
             } catch (e) {
                 console.error("Failed to initialize AI Lab:", e);

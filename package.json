@@ -1,8 +1,8 @@
 {
   "name": "opready",
-  "version": "4.4.0",
+  "version": "4.4.1",
   "description": "OpReady — Operational Readiness Manager",
-  "versionDate": "2026/12/21 10:08",
+  "versionDate": "2026/12/21 10:26",
   "author": "Gerardo Dassi",
   "repository": "https://github.com/dassige/OSM",
   "bugs": "https://github.com/dassige/OSM/issues",
@@ -89,5 +89,5 @@
     "sharp": "^0.34.5",
     "supertest": "^7.2.2"
   },
-  "git-parentCommit-ID": "802429efd5e0de76c98cc128c9a00fbae0e8ee52"
+  "git-parentCommit-ID": "8e022b24775ffbcc1111baddaeae42a0224b6be4"
 }

@@ -184,6 +184,23 @@ describe('POST /api/system/ai-test — provider rules', () => {
         expect(res.body.error).toMatch(/No model/);
     });
 
+    it('refuses Ollama without a server URL, even with a public test URL', async () => {
+        const res = await request(app).post('/api/system/ai-test')
+            .send(body({ provider: 'ollama', ollamaUrl: 'https://ollama.example.com', model: 'llama3' }));
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toMatch(/system administrator/);
+        expect(aiService.evaluateTextAnswer).not.toHaveBeenCalled();
+    });
+
+    it('still reports a blocked Ollama test URL as invalid first', async () => {
+        const res = await request(app).post('/api/system/ai-test')
+            .send(body({ provider: 'ollama', ollamaUrl: 'http://192.168.1.20:11434', model: 'llama3' }));
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toMatch(/invalid ollama url/i);
+    });
+
     it('returns 400 for an unknown provider', async () => {
         const res = await request(app).post('/api/system/ai-test').send(body({ provider: 'openai' }));
 

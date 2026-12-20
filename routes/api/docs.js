@@ -2794,7 +2794,7 @@ const spec = {
             post: {
                 tags: ['System'],
                 summary: 'Run a one-off AI evaluation test (superadmin)',
-                description: 'Submits a question/rubric/answer triple to an AI provider and returns the score and justification, without changing the provider used for grading. API keys always come from the server configuration; a provider whose key (or Ollama URL) is not configured is refused with 400, unless an Ollama test URL is given. The model defaults to the server\'s model for that provider. With the decision models `gemini-decision` (Google Gemini Decision) and `jev` (TypeSafe AI) the score is rounded to the nearest half point, the justification names the closest rubric level, and `confidence` / `reviewSuggested` are also returned. Rate-limited to 10 requests per minute.',
+                description: 'Submits a question/rubric/answer triple to an AI provider and returns the score and justification, without changing the provider used for grading. API keys always come from the server configuration; a provider whose key (or, for Ollama, OLLAMA_BASE_URL) is not configured on the server is refused with 400. A provider missing only its model can be tested by passing `model`; a configured Ollama can be tested against another (public) URL with `ollamaUrl`. The model defaults to the server\'s model for that provider. With the decision models `gemini-decision` (Google Gemini Decision) and `jev` (TypeSafe AI) the score is rounded to the nearest half point, the justification names the closest rubric level, and `confidence` / `reviewSuggested` are also returned. Rate-limited to 10 requests per minute.',
                 requestBody: {
                     required: true,
                     content: {
@@ -2812,7 +2812,7 @@ const spec = {
                                         description: 'AI provider settings to use for this test',
                                         properties: {
                                             provider:  { type: 'string', enum: ['gemini-decision', 'jev', 'gemini', 'ollama'] },
-                                            ollamaUrl: { type: 'string', description: 'Ollama only — test URL replacing the server one (private and loopback addresses are refused)' },
+                                            ollamaUrl: { type: 'string', description: 'Ollama only, when OLLAMA_BASE_URL is configured — test URL replacing the server one (private and loopback addresses are refused)' },
                                             model:     { type: 'string', description: 'Optional — defaults to the server model for the provider, e.g. gemini-decision-2, jev-latest, qwen3:1.7b' }
                                         }
                                     }

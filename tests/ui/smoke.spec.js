@@ -234,8 +234,13 @@ test.describe('Smoke — authenticated pages', () => {
     await page.locator('.ai-provider', { hasText: 'Google Gemini Decision' }).locator('input[type="radio"]').check();
     await expect(save).toBeEnabled();
 
-    // Test Lab: a provider without its key can't be picked
-    await expect(page.locator('#testAiProvider option[value="jev"]')).toBeDisabled();
+    // Test Lab lists only providers a test can run: configured, or missing only the model
+    const labOptions = page.locator('#testAiProvider option');
+    await expect(labOptions).toHaveCount(2);
+    await expect(page.locator('#testAiProvider option[value="gemini-decision"]')).toHaveCount(1);
+    await expect(page.locator('#testAiProvider option[value="gemini"]')).toHaveCount(1); // missing only GEMINI_MODEL
+    await expect(page.locator('#testAiProvider option[value="jev"]')).toHaveCount(0);    // missing JEV_API_KEY
+    await expect(page.locator('#testAiProvider option[value="ollama"]')).toHaveCount(0); // missing OLLAMA_BASE_URL
     expect(errors, `JS errors on the AI tab:\n${errors.join('\n')}`).toEqual([]);
   });
 

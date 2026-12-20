@@ -401,7 +401,8 @@ const helpContent = {
             <h3>AI tab — Test Lab</h3>
             <p>Ad-hoc sandbox for testing the AI grading logic against custom question/answer pairs. It does not change the provider used for grading. Settings auto-save to your user profile.</p>
             <ul>
-                <li>Select a configured provider. Leave the model empty to use the server's model, or type another one to compare.</li>
+                <li>Only providers the server can run are listed: those fully configured, and those missing only a model (type one in Model Name to try it). Providers missing an API key or server address are left out.</li>
+                <li>Leave the model empty to use the server's model, or type another one to compare.</li>
                 <li>Decision models also report a <strong>confidence</strong> percentage; results below the server's threshold are marked for manual review.</li>
                 <li>Enter a question, rubric (reference text), and a candidate answer.</li>
                 <li>Click <strong>Execute Evaluation Test</strong> to see the score, justification, and raw provider response in the terminal log.</li>

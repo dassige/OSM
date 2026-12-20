@@ -185,8 +185,9 @@ router.put("/system/ai-settings", hasRole("superadmin"), async (req, res) => {
   }
 });
 
-// AI Evaluator Test Lab — tries any configured provider without changing the active one.
-// API keys always come from the server; only the model (and an Ollama URL) can be overridden.
+// AI Evaluator Test Lab — tries a provider without changing the active one. The provider
+// must have its server key / URL; only the model (and, for a configured Ollama, its URL)
+// can be overridden. API keys always come from the server.
 router.post("/system/ai-test", hasRole("superadmin"), aiTestLimiter, async (req, res) => {
   const { question, reference, answer, maxPoints } = req.body || {};
   const requested = req.body?.configOverride || {};
@@ -199,11 +200,12 @@ router.post("/system/ai-test", hasRole("superadmin"), aiTestLimiter, async (req,
     .find((p) => p.id === requested.provider).missing
     .filter((name) => !name.endsWith("_MODEL"));
   if (requested.provider === "ollama" && requested.ollamaUrl) {
-    // A test Ollama URL replaces the server one — checked against SSRF.
+    // A test Ollama URL replaces the server one — checked against SSRF first.
     try { assertSafeUrl(requested.ollamaUrl); } catch {
       return res.status(400).json({ success: false, error: "Invalid Ollama URL." });
     }
-  } else if (missing.length) {
+  }
+  if (missing.length) {
     return res.status(400).json({
       success: false,
       error: "This AI provider is not configured on the server. It must be enabled by the system administrator.",
