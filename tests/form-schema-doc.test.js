@@ -1,8 +1,8 @@
 // services/form-schema-doc.js — the JSON Schema published to the AI Form Generation
 // prompt must follow the live Joi form validator, and its example must stay valid.
 const Joi = require('joi');
-const { formSchema } = require('../middleware/validation');
-const { getFormAuthoringSchema, joiDescToJsonSchema, FORM_EXAMPLE } = require('../services/form-schema-doc');
+const { formSchema, surveySchema } = require('../middleware/validation');
+const { getFormAuthoringSchema, getSurveyAuthoringSchema, joiDescToJsonSchema, FORM_EXAMPLE, SURVEY_EXAMPLE } = require('../services/form-schema-doc');
 
 describe('getFormAuthoringSchema', () => {
     const { schema, example } = getFormAuthoringSchema();
@@ -78,5 +78,43 @@ describe('joiDescToJsonSchema', () => {
 
     it('returns an open schema for an empty description', () => {
         expect(joiDescToJsonSchema(undefined)).toEqual({});
+    });
+});
+
+describe('getSurveyAuthoringSchema', () => {
+    const { schema, example } = getSurveyAuthoringSchema();
+    const question = schema.properties.structure.items;
+
+    it('mirrors the survey validator', () => {
+        expect(schema.title).toBe('OpReady member survey');
+        expect(schema.required).toEqual(['name', 'structure']);
+        expect(schema.properties.is_anonymous.enum).toEqual([0, 1]);
+        expect(question.properties.type.enum).toEqual(['text_multi', 'radio', 'checkboxes', 'boolean']);
+        expect(question.properties.id.pattern).toBe('^fld_[a-z0-9]+$');
+        expect(question.allOf[0].then.required).toEqual(['options']);
+    });
+
+    it('has no scoring fields', () => {
+        expect(question.properties.correctAnswer).toBeUndefined();
+        expect(question.properties.points).toBeUndefined();
+    });
+
+    it('leaves out the builder-derived name and label', () => {
+        expect(question.properties.name).toBeUndefined();
+        expect(question.properties.label).toBeUndefined();
+    });
+
+    it('describes every published field', () => {
+        const undocumented = [
+            ...Object.entries(schema.properties).filter(([, v]) => !v.description).map(([k]) => k),
+            ...Object.entries(question.properties).filter(([, v]) => !v.description).map(([k]) => `structure[].${k}`),
+        ];
+        expect(undocumented).toEqual([]);
+    });
+
+    it('ships an example that passes the live validator and uses every question type', () => {
+        expect(surveySchema.validate(example, { abortEarly: false }).error).toBeUndefined();
+        expect(example).toBe(SURVEY_EXAMPLE);
+        expect([...new Set(example.structure.map((q) => q.type))].sort()).toEqual([...question.properties.type.enum].sort());
     });
 });

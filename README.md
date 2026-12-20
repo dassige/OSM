@@ -461,7 +461,7 @@ The application includes a self-contained form system designed to replace extern
 
 To speed up the creation of new verification questionnaires, you can use AI to analyze technical documents and generate compatible JSON definitions.
 
-In **Manage Forms**, click the purple **AI** button and copy the prompt. Its JSON Schema is generated from the server's form validation rules (`GET /api/forms/schema`), so it always matches the running version. See the [AI Form Generation Guide](AI_FORM_GENERATION.md) for the workflow and for how to keep the schema descriptions up to date.
+In **Manage Forms**, click the purple **AI** button and copy the prompt. Its JSON Schema is generated from the server's form validation rules (`GET /api/forms/schema`), so it always matches the running version. See the [AI Form Generation Guide](AI_FORM_GENERATION.md) for the workflow and for how to keep the schema descriptions up to date. Manage Surveys has the same assistant: its prompt embeds the survey schema (`GET /api/surveys/schema`), which also validates survey saves and Import All.
 
 ### 6\. Anonymous Surveys Workflow
 

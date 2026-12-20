@@ -2,6 +2,60 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.4.2] - 2026/12/21
+
+- feat: AI survey generation prompt built from the live survey schema
+
+The Manage Surveys AI help had a hand-written prompt. It asked for a
+survey id that doesn't exist and left out is_anonymous and status. There
+was also nothing to keep it in line with the app: the server had no
+survey validator, and save and import only checked that a name and a
+structure existed.
+
+Survey schema (middleware/validation.js)
+- New Joi surveySchema with a .description() on every field: name,
+  intro, status, is_anonymous, and questions (id fld_…, type text_multi
+  | radio | checkboxes | boolean, description, required, options only
+  for radio/checkboxes, renderAs). The name/label the builder derives
+  for each question are accepted but marked internal.
+- As lenient as the builder: surveys with no questions yet and empty
+  question text still save. Existing surveys in the DEV and demo
+  databases pass.
+- Enforced on POST /api/surveys, PUT /api/surveys/:id (status-only
+  updates still allowed, no defaults filled in) and
+  POST /api/surveys/import/all (nothing is imported if any survey
+  fails).
+
+Schema publishing
+- services/form-schema-doc.js: getSurveyAuthoringSchema() and
+  SURVEY_EXAMPLE (one question of each type), next to the form schema.
+- New GET /api/surveys/schema (admin) returns { schema, example }.
+
+Manage Surveys
+- AI help: the prompt is built when the window opens from the live
+  schema and example. It has labelled sections (role, task, a
+  my_instructions slot for purpose and anonymity, process, question
+  rules, output format, final check) with rules written for surveys:
+  neutral single-topic questions, balanced scales, under 5 minutes, and
+  no identifying questions in anonymous surveys. Adds a Copy Prompt
+  button and an updated workflow.
+- A rejected save shows the server's reason in the toast instead of
+  "Check console for details".
+
+Docs and tests
+- OpenAPI: /api/surveys/schema, plus POST /api/surveys,
+  PUT /api/surveys/{id} and POST /api/surveys/import/all, which weren't
+  documented before. Postman: four new Surveys requests. Newman: GET
+  survey schema.
+- help.js, README, AI_FORM_GENERATION.md, CLAUDE.md; UAT T07-13 to
+  T07-15 (md + csv).
+- New tests/survey-validation.test.js; survey schema cases in
+  form-schema-doc.test.js; surveys.test.js covers the schema endpoint
+  and rejected saves and imports; a Playwright test of the survey AI
+  help.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.4.1] - 2026/12/21
 
 - fix: Test Lab lists only AI providers that can run a test

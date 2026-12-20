@@ -2679,8 +2679,116 @@
                  },
                  {
                      "name":  "Surveys",
-                     "description":  "Survey response details and results. Requires admin role.",
+                     "description":  "Survey templates (create, update, import, schema), response details and results. Requires admin role.",
                      "item":  [
+{
+  "name": "Get Survey Schema (AI Survey Generation)",
+  "request": {
+    "method": "GET",
+    "url": {
+      "raw": "{{baseUrl}}/api/surveys/schema",
+      "host": [
+        "{{baseUrl}}"
+      ],
+      "path": [
+        "api",
+        "surveys",
+        "schema"
+      ]
+    },
+    "description": "Admin — returns `{ schema, example }`: a JSON Schema of a survey definition file generated from the server's survey validation rules (with a description of every field) and a small valid example survey. Used by the AI Survey Generation prompt in Manage Surveys. Read-only."
+  }
+},
+{
+  "name": "Create Survey Template",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Content-Type",
+        "value": "application/json"
+      }
+    ],
+    "url": {
+      "raw": "{{baseUrl}}/api/surveys",
+      "host": [
+        "{{baseUrl}}"
+      ],
+      "path": [
+        "api",
+        "surveys"
+      ]
+    },
+    "body": {
+      "mode": "raw",
+      "raw": "{\n  \"name\": \"Training Night Feedback\",\n  \"intro\": \"<p>Help us plan next term's training nights.</p>\",\n  \"status\": 0,\n  \"is_anonymous\": 1,\n  \"structure\": [\n    {\n      \"id\": \"fld_trainingvalue01\",\n      \"type\": \"radio\",\n      \"description\": \"<p>How useful were this term's training nights?</p>\",\n      \"required\": true,\n      \"options\": [\n        \"Very useful\",\n        \"Useful\",\n        \"Not useful\"\n      ],\n      \"renderAs\": \"radio\"\n    },\n    {\n      \"id\": \"fld_suggestions02\",\n      \"type\": \"text_multi\",\n      \"description\": \"<p>Any other suggestions?</p>\",\n      \"required\": false,\n      \"options\": []\n    }\n  ]\n}"
+    },
+    "description": "Admin — creates a survey template. Validated against the survey schema (GET /api/surveys/schema); invalid input returns 400 `{ error: 'Validation Failed', details }`. Returns 201 `{ id, publicId }`. Disabled in demo mode."
+  }
+},
+{
+  "name": "Update Survey Template",
+  "request": {
+    "method": "PUT",
+    "header": [
+      {
+        "key": "Content-Type",
+        "value": "application/json"
+      }
+    ],
+    "url": {
+      "raw": "{{baseUrl}}/api/surveys/:id",
+      "host": [
+        "{{baseUrl}}"
+      ],
+      "path": [
+        "api",
+        "surveys",
+        ":id"
+      ],
+      "variable": [
+        {
+          "key": "id",
+          "value": "1"
+        }
+      ]
+    },
+    "body": {
+      "mode": "raw",
+      "raw": "{\n  \"name\": \"Training Night Feedback\",\n  \"intro\": \"<p>Help us plan next term's training nights.</p>\",\n  \"status\": 0,\n  \"is_anonymous\": 1,\n  \"structure\": [\n    {\n      \"id\": \"fld_trainingvalue01\",\n      \"type\": \"radio\",\n      \"description\": \"<p>How useful were this term's training nights?</p>\",\n      \"required\": true,\n      \"options\": [\n        \"Very useful\",\n        \"Useful\",\n        \"Not useful\"\n      ],\n      \"renderAs\": \"radio\"\n    },\n    {\n      \"id\": \"fld_suggestions02\",\n      \"type\": \"text_multi\",\n      \"description\": \"<p>Any other suggestions?</p>\",\n      \"required\": false,\n      \"options\": []\n    }\n  ]\n}"
+    },
+    "description": "Admin — full update (validated against the survey schema) or status-only update with `{ \"status\": 1 }`. Disabled in demo mode."
+  }
+},
+{
+  "name": "Import All Survey Templates",
+  "request": {
+    "method": "POST",
+    "url": {
+      "raw": "{{baseUrl}}/api/surveys/import/all",
+      "host": [
+        "{{baseUrl}}"
+      ],
+      "path": [
+        "api",
+        "surveys",
+        "import",
+        "all"
+      ]
+    },
+    "body": {
+      "mode": "formdata",
+      "formdata": [
+        {
+          "key": "surveysFile",
+          "type": "file",
+          "src": ""
+        }
+      ]
+    },
+    "description": "Admin — multipart upload of a JSON array of survey definitions (as produced by Export All). All surveys are validated first; on any schema error nothing is imported and 400 `{ error: 'Import Failed: Schema Mismatch', details }` is returned. Disabled in demo mode."
+  }
+},
                                   {
                                       "name":  "Get Survey Response",
                                       "request":  {

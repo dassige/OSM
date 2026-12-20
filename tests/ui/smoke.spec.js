@@ -204,6 +204,20 @@ test.describe('Smoke — authenticated pages', () => {
     expect(errors, `JS errors in the AI form generation help:\n${errors.join('\n')}`).toEqual([]);
   });
 
+  test('Surveys Manage — AI help builds the prompt from the live survey schema', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    await loadPage(page, '/surveys-manage.html');
+    await page.click('button[title="Generate a survey with AI"]');
+    const prompt = page.locator('#aiPromptBlock');
+    await expect(prompt).toContainText('<json_schema>');
+    await expect(prompt).toContainText('"OpReady member survey"');   // title of the server-generated schema
+    await expect(prompt).toContainText('"is_anonymous"');
+    await expect(prompt).toContainText('<my_instructions>');
+    await expect(prompt).not.toContainText('correctAnswer');         // surveys are not scored
+    await expect(page.locator('#btnCopyAiPrompt')).toBeEnabled();
+    expect(errors, `JS errors in the AI survey generation help:\n${errors.join('\n')}`).toEqual([]);
+  });
+
   test('System Tools — AI tab: unconfigured providers are disabled, configured ones can be chosen', async ({ page }) => {
     const errors = attachErrorListeners(page);
     // The smoke server runs in demo mode (saving disabled) — pretend production for this page only.

@@ -84,9 +84,9 @@
                             </svg> <span>All</span>
                         </button>
 
-                        <button onclick="openModal('aiHelpModal')" class="btn-sm btn-purple"
+                        <button onclick="openAiHelp()" class="btn-sm btn-purple"
                             style="flex: 0 0 34px; font-weight:bold; padding: 0; height: 32px;"
-                            title="AI Survey Generation Help">AI</button>
+                            title="Generate a survey with AI">AI</button>
                     </div>
                 </div>
 
@@ -220,7 +220,7 @@
     </div>
 
     <div id="aiHelpModal" class="modal">
-        <div class="modal-content" style="max-width: 600px;">
+        <div class="modal-content" style="max-width: 720px;">
             <span class="close-btn" onclick="closeModal('aiHelpModal')">&times;</span>
             <h2 style="margin-top:0; color: #6f42c1; display: flex; align-items: center; gap: 10px;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -237,36 +237,22 @@
                 AI Survey Generation Assistant
             </h2>
             <div class="help-body">
-                <h1 id="generating-surveys-with-ai">Generating Surveys with AI</h1>
-                <p>This guide explains how to use an AI (like Gemini) to generate valid JSON survey definitions.</p>
-                <h2 id="technical-specification-prompt">Technical Specification Prompt</h2>
-                <p>Copy and paste the text below into an AI chat session. Attach your source documents if applicable.
-                </p>
-                <div class="code-block" style="cursor:pointer; margin: 15px 0;" onclick="copyAiPrompt()"
-                    title="Click to copy">
-                    **Role:** You are an expert data analyst for Fire and Emergency New Zealand (FENZ).
-
-                    **Task:** Generate a comprehensive survey structure in JSON format based on the user's requirements.
-
-                    **JSON Schema Specification:**
-                    The output must be a single JSON object with these keys:
-                    - `id`: Unique string following the regexp `(^fld_[a-z0-9]+$)`.
-                    - `name`: Concise title for the survey.
-                    - `intro`: Brief HTML introduction explaining the purpose.
-                    - `structure`: An array of question objects, each containing:
-                    - `id`: Unique string following the regexp `(^fld_[a-z0-9]+$)`.
-                    - `type`: One of: `text_multi` (Paragraph), `radio` (Single choice), `checkboxes` (Multiple
-                    response), or `boolean` (Yes/No).
-                    - `description`: The question text (HTML allowed).
-                    - `required`: Boolean (set to `true` or `false`).
-                    - `options`: Array of strings (for `radio` and `checkboxes` only).
-                    - `renderAs`: String (`radio` or `dropdown`).
-
-                    **Constraint:** Provide ONLY the raw JSON object. No conversational text.
-                </div>
+                <h3 style="margin-top:0;">How to generate a survey with AI</h3>
+                <ol>
+                    <li><strong>Decide what you want to find out</strong> — e.g. feedback on training nights, availability over the holidays, or views on a proposed change. Optionally have a source document (a proposal or plan) to attach.</li>
+                    <li><strong>Copy the prompt</strong> below and paste it into an AI chat (Gemini, ChatGPT, Claude, …). Replace the line inside <code>&lt;my_instructions&gt;</code> with what the survey is about, who answers it and whether it is anonymous. Attach any source document to the same message.</li>
+                    <li><strong>Save the reply</strong> as a <code>.json</code> file.</li>
+                    <li><strong>Import it:</strong> click <strong>+</strong> to start a new survey, then use <strong>Import into Editor</strong> in the editor toolbar.</li>
+                    <li><strong>Review before saving:</strong> check the wording and options, use <strong>Preview</strong>, then <strong>Save</strong>. The survey is imported as a draft (disabled).</li>
+                </ol>
+                <p style="font-size: 0.85em; color: var(--text-muted);">The JSON Schema and example in the prompt are generated from this server's current survey rules, so the prompt always matches this version of OpReady.</p>
+                <h3>Prompt</h3>
+                <pre id="aiPromptBlock" class="code-block" style="cursor:pointer; margin: 10px 0; max-height: 40vh; overflow: auto; white-space: pre-wrap;" onclick="copyAiPrompt()" title="Click to copy the prompt">Loading the current survey schema…</pre>
+                <p style="font-size: 0.85em; color: var(--text-muted);"><em>Tip: click the box or <strong>Copy Prompt</strong> to copy it. Always review the AI's questions before publishing the survey.</em></p>
             </div>
             <div class="modal-actions-right">
-                <button onclick="closeModal('aiHelpModal')" class="btn-secondary">Close</button>
+                <button onclick="closeModal('aiHelpModal')" class="btn-secondary" title="Close the AI survey generation help">Close</button>
+                <button id="btnCopyAiPrompt" onclick="copyAiPrompt()" class="btn-primary" title="Copy the AI prompt to the clipboard" disabled>Copy Prompt</button>
             </div>
         </div>
     </div>

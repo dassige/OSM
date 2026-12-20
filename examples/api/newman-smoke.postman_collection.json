@@ -587,6 +587,35 @@
       "name": "Surveys",
       "item": [
         {
+          "name": "Get Survey Schema",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/surveys/schema",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "surveys", "schema"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Get Survey Schema | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Get Survey Schema | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('Get Survey Schema | Returns schema and example', () => {",
+                  "  pm.response.to.be.json;",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.schema).to.be.an('object');",
+                  "  pm.expect(body.example).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "List Survey Templates",
           "request": {
             "method": "GET",

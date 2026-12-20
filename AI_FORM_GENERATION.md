@@ -25,6 +25,10 @@ GET /api/forms/schema      (admin session or X-API-Key with admin role)
 → { "schema": { …JSON Schema… }, "example": { …valid form… } }
 ```
 
+## Surveys
+
+Manage Surveys has the same assistant behind its purple **AI** button. Its prompt embeds the survey schema (`surveySchema` in `middleware/validation.js` → `GET /api/surveys/schema`) and `SURVEY_EXAMPLE` from `services/form-schema-doc.js`. Surveys aren't scored, so there are no points or answer keys. The same schema now validates survey saves and Import All. Replace the `<my_instructions>` line with what the survey is about, who answers it and whether it is anonymous.
+
 ## Changing the form schema
 
 When you add or change a rule in `formSchema` (`middleware/validation.js`):
@@ -33,3 +37,4 @@ When you add or change a rule in `formSchema` (`middleware/validation.js`):
 - Mark fields that authors must not set with `.meta({ internal: true })` to leave them out of the schema.
 - If you add a question type, add it to `FORM_EXAMPLE` in `services/form-schema-doc.js`. The test checks that the example covers every type.
 - The prompt's writing guidance (question rules, rubric style) lives in `buildAiPrompt()` in `public/js/forms-manage.js`.
+- The same rules apply to `surveySchema` / `SURVEY_EXAMPLE`; the survey prompt's guidance is in `buildAiPrompt()` in `public/js/surveys-manage.js`.

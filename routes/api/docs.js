@@ -2087,6 +2087,68 @@ const spec = {
                     401: { description: 'Not authenticated' },
                     403: { description: 'Insufficient role (admin required)' }
                 }
+            },
+            post: {
+                tags: ['Surveys'],
+                summary: 'Create a survey template (admin)',
+                description: 'Validated against the survey schema (see GET /api/surveys/schema). Logs "Created Survey Template". Disabled in demo mode.',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                description: 'Survey definition — the full JSON Schema, generated from the server validation rules, is served by GET /api/surveys/schema.',
+                                required: ['name', 'structure'],
+                                properties: {
+                                    name:         { type: 'string', maxLength: 255 },
+                                    intro:        { type: 'string', description: 'HTML introduction' },
+                                    status:       { type: 'integer', enum: [0, 1] },
+                                    is_anonymous: { type: 'integer', enum: [0, 1] },
+                                    structure:    { type: 'array', items: { type: 'object', description: 'Question: id (fld_…), type (text_multi | radio | checkboxes | boolean), description, required, options (radio/checkboxes only), renderAs' } }
+                                }
+                            }
+                        }
+                    }
+                },
+                responses: {
+                    201: { description: 'Created — `{ id, publicId }`' },
+                    400: { description: '`{ error: "Validation Failed", details: [...] }`' },
+                    403: { description: 'Insufficient role or demo mode' }
+                }
+            }
+        },
+        '/api/surveys/schema': {
+            get: {
+                tags: ['Surveys'],
+                summary: 'Survey definition JSON Schema and example (admin)',
+                description: 'Returns a JSON Schema (draft 2020-12) of a survey definition file — the shape accepted by POST/PUT /api/surveys, POST /api/surveys/import/all and the Manage Surveys editor import — generated at runtime from the server\'s survey validation rules, with a description of every field, plus a small valid example survey. Used by the AI Survey Generation prompt in Manage Surveys. Read-only.',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                responses: {
+                    200: {
+                        description: 'Schema and example',
+                        content: { 'application/json': { schema: { type: 'object', properties: {
+                            schema:  { type: 'object', description: 'JSON Schema of a survey definition', additionalProperties: true },
+                            example: { type: 'object', description: 'A valid example survey' }
+                        } } } }
+                    },
+                    403: { description: 'Insufficient role (admin required)' }
+                }
+            }
+        },
+        '/api/surveys/import/all': {
+            post: {
+                tags: ['Surveys'],
+                summary: 'Bulk import survey templates (admin)',
+                description: 'Multipart upload (field `surveysFile`) of a JSON array of survey definitions, as produced by Export All. Every survey is validated against the survey schema first; on any error nothing is imported. Logs "Bulk Imported Survey Templates". Disabled in demo mode.',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', properties: { surveysFile: { type: 'string', format: 'binary' } } } } } },
+                responses: {
+                    200: { description: '`{ success: true, count }`' },
+                    400: { description: 'No file, not an array, or `{ error: "Import Failed: Schema Mismatch", details: [...] }`' },
+                    403: { description: 'Insufficient role or demo mode' }
+                }
             }
         },
         '/api/surveys/{id}': {
@@ -2100,6 +2162,38 @@ const spec = {
                     401: { description: 'Not authenticated' },
                     403: { description: 'Insufficient role (admin required)' },
                     404: { description: 'Survey not found' }
+                }
+            },
+            put: {
+                tags: ['Surveys'],
+                summary: 'Update a survey template (admin)',
+                description: 'Full update (name + structure, validated against the survey schema) or a status-only update (`{ status }`). Logs "Updated Survey Template" / "Updated Survey Status". Disabled in demo mode.',
+                security: [{ sessionCookie: [] }, { xApiKey: [] }],
+                parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                description: 'Survey definition — the full JSON Schema, generated from the server validation rules, is served by GET /api/surveys/schema.',
+                                
+                                properties: {
+                                    name:         { type: 'string', maxLength: 255 },
+                                    intro:        { type: 'string', description: 'HTML introduction' },
+                                    status:       { type: 'integer', enum: [0, 1] },
+                                    is_anonymous: { type: 'integer', enum: [0, 1] },
+                                    structure:    { type: 'array', items: { type: 'object', description: 'Question: id (fld_…), type (text_multi | radio | checkboxes | boolean), description, required, options (radio/checkboxes only), renderAs' } }
+                                }
+                            }
+                        }
+                    }
+                },
+                responses: {
+                    200: { description: '`{ success: true }`' },
+                    400: { description: '`{ error: "Validation Failed", details: [...] }`' },
+                    403: { description: 'Insufficient role or demo mode' },
+                    404: { description: 'Survey not found (status-only update)' }
                 }
             }
         },

@@ -10,6 +10,8 @@ const { formatMemberName } = require("../../services/rank-config");
 const mailer = require("../../services/mailer");
 const config = require("../../config");
 const logger = require("../../services/logger");
+const { validateSurvey, validateSurveyBulkData } = require("../../middleware/validation");
+const formSchemaDoc = require("../../services/form-schema-doc");
 
 // Specific routes must be declared before wildcard /:id routes to avoid Express matching them as IDs
 router.get("/responses/:id", hasRole("admin"), async (req, res) => {
@@ -86,6 +88,18 @@ router.get("/instances/:liveId/results", hasRole("admin"), async (req, res) => {
   }
 });
 
+// JSON Schema of a survey definition file, generated from the server's validation rules,
+// plus a valid example. Used by the AI Survey Generation prompt in Manage Surveys.
+// Read-only: no event log entry. Must stay above GET /:id.
+router.get("/schema", hasRole("admin"), (req, res) => {
+  try {
+    res.json(formSchemaDoc.getSurveyAuthoringSchema());
+  } catch (error) {
+    logger.error("[API] Survey schema generation failed", { error: error.message });
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.get("/export/all", hasRole("admin"), async (req, res) => {
   try {
     const surveys = await db.getAllSurveys();
@@ -120,11 +134,18 @@ router.post(
       if (!req.file)
         return res.status(400).json({ error: "No file uploaded." });
 
-      const importedSurveys = JSON.parse(req.file.buffer.toString());
-      if (!Array.isArray(importedSurveys)) {
+      const parsed = JSON.parse(req.file.buffer.toString());
+      if (!Array.isArray(parsed)) {
         return res
           .status(400)
           .json({ error: "Invalid format. Expected an array of surveys." });
+      }
+      const { error: schemaError, value: importedSurveys } = validateSurveyBulkData(parsed);
+      if (schemaError) {
+        return res.status(400).json({
+          error: "Import Failed: Schema Mismatch",
+          details: schemaError.details.map((d) => d.message),
+        });
       }
 
       const authorId = req.apiKeyUser?.id || (req.session?.user?.id > 0 ? req.session.user.id : null);
@@ -183,7 +204,7 @@ router.get("/", hasRole("admin"), async (req, res) => {
   }
 });
 
-router.post("/", hasRole("admin"), async (req, res) => {
+router.post("/", hasRole("admin"), validateSurvey, async (req, res) => {
   if (config.appMode === 'demo') return res.status(403).json({ error: 'Disabled in demo mode.' });
   try {
     const { name, intro, status, structure , is_anonymous} = req.body;
@@ -296,7 +317,7 @@ router.get("/:id", hasRole("admin"), async (req, res) => {
   }
 });
 
-router.put("/:id", hasRole("admin"), async (req, res) => {
+router.put("/:id", hasRole("admin"), validateSurvey, async (req, res) => {
   if (config.appMode === 'demo') return res.status(403).json({ error: 'Disabled in demo mode.' });
   try {
     const surveyId = req.params.id;

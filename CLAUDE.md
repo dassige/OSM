@@ -78,7 +78,7 @@ services/
   booking-notifier.js            — Booking invitations/reminders (email + WhatsApp, demo-simulated)
   env-validator.js               — Startup environment / config validation
   forms-service.js               — Form lifecycle: issue, score, accept/reject, bulk import
-  form-schema-doc.js             — Form JSON Schema generated from the Joi validator (AI Form Generation prompt)
+  form-schema-doc.js             — Form and survey JSON Schemas generated from the Joi validators (AI Form / Survey Generation prompts)
   logger.js                      — Winston logger
   mailer.js                      — SMTP notification service
   member-manager.js              — Skill expiry enrichment, status mapping, date parsing

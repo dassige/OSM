@@ -302,8 +302,7 @@ async function saveSurvey() {
     originalSurveyState = getSurveyData();
     loadSurveys(); // Because currentSurvey.id is now set, it will highlight correctly in the list!
   } catch (e) {
-    showToast("Save Failed: Check console for details", "error");
-    console.error("[SurveysManager] Error saving survey:", e.message);
+    showToast("Save failed: " + e.message, "error");
   }
 }
 
@@ -784,16 +783,89 @@ window.addOptionRow = function (btn) {
   container.appendChild(div.firstElementChild);
 };
 
-window.copyAiPrompt = function () {
-  const promptElement = document.querySelector("#aiHelpModal .code-block");
-  if (!promptElement) return;
+// --- AI Survey Generation prompt ---
+// The JSON Schema and example come from GET /api/surveys/schema, which generates them
+// from the server's survey validation rules, so the prompt follows schema changes.
+let aiPromptText = null;
 
+function buildAiPrompt(schema, example) {
+  return `<role>
+You are an experienced Fire and Emergency New Zealand (FENZ) volunteer brigade officer who designs short, clear surveys for brigade members. You write neutral questions that are quick to answer on a phone and give the brigade useful, actionable answers.
+</role>
+
+<task>
+Create ONE member survey for the purpose described in <my_instructions>, using any attached document as background. Return it as a single JSON object that OpReady can import.
+</task>
+
+<my_instructions>
+Replace this line with what the survey is about, who will answer it, and whether it is anonymous. Example: "Feedback on this term's training nights from all members, anonymous."
+</my_instructions>
+
+<process>
+Work through these steps before you write the output. Do not include your notes in the answer.
+1. Work out what decisions the brigade wants to make from the answers, and what it needs to know for each.
+2. Write 5–12 questions (unless my instructions say otherwise) that cover those needs, grouped by topic, easiest first.
+3. Check every question against the rules below, then output the JSON.
+</process>
+
+<question_rules>
+- One topic per question. Neutral wording: no leading or loaded questions, no double negatives, no jargon members might not know.
+- Keep it short: the whole survey should take under 5 minutes.
+- Mix the question types: mostly "radio", some "checkboxes" and "boolean", and at most 1–2 "text_multi" for open comments, usually optional.
+- radio: 3–6 mutually exclusive options that cover every likely answer. For rating scales use a balanced scale with a consistent order (e.g. "Very useful" → "Not useful"). Add "Other" or "Not applicable" where some members may not fit any option.
+- checkboxes: 3–8 options; say "Select all that apply" in the question.
+- boolean: a clear statement or question with a Yes/No answer.
+- required: true for the key questions, false for optional comments.
+- Anonymous surveys (is_anonymous 1): never ask for names, ranks, contact details or anything else that identifies a member.
+- Use NZ English, and FENZ terms and abbreviations as members know them.
+- intro: 1–3 sentences in a <p> saying what the survey is for, how long it takes, and whether answers are anonymous.
+</question_rules>
+
+<output_format>
+- Return only the JSON object: no markdown code fences, no comments, no text before or after it.
+- It must validate against the JSON Schema in <json_schema>. Use only the properties defined there and follow each property's description.
+- Every question id must be unique and match the pattern in the schema.
+- Set status to 0. Set is_anonymous to 1 unless my instructions say the survey is identified.
+</output_format>
+
+<json_schema>
+${JSON.stringify(schema, null, 2)}
+</json_schema>
+
+<example>
+A small valid survey showing the shape and each question type. Your content must come from my instructions, not from this example.
+${JSON.stringify(example, null, 2)}
+</example>
+
+<final_check>
+Before you answer, confirm: the output is valid JSON; ids are unique and valid; every radio and checkboxes question has options and boolean / text_multi questions have none; no question is leading or covers two topics; an anonymous survey asks nothing that identifies a member.
+</final_check>`;
+}
+
+async function openAiHelp() {
+  openModal("aiHelpModal");
+  if (aiPromptText) return;
+  const block = document.getElementById("aiPromptBlock");
+  const copyBtn = document.getElementById("btnCopyAiPrompt");
+  try {
+    const res = await fetch("/api/surveys/schema");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to load the survey schema");
+    aiPromptText = buildAiPrompt(data.schema, data.example);
+    block.textContent = aiPromptText;
+    copyBtn.disabled = false;
+  } catch (e) {
+    block.textContent = "Could not load the survey schema. Close this window and try again.";
+    showToast("Could not load the survey schema: " + e.message, "error");
+  }
+}
+
+window.copyAiPrompt = function () {
+  if (!aiPromptText) return;
   navigator.clipboard
-    .writeText(promptElement.innerText)
-    .then(() => {
-      if (window.showToast) showToast("Prompt copied to clipboard!", "success");
-    })
-    .catch((err) => console.error("Failed to copy: ", err));
+    .writeText(aiPromptText)
+    .then(() => showToast("Prompt copied to clipboard!", "success"))
+    .catch(() => showToast("Could not copy - select the prompt text and copy it manually.", "warning"));
 };
 
 let allActiveMembers = [];

@@ -205,6 +205,9 @@
 | T07-10 | Export all surveys | Click `[Export All]`. | JSON file downloaded with all templates. |
 | T07-11 | Import a survey template | Click `[Import]` → upload the exported JSON. | Template imported and appears in the list. |
 | T07-12 | Delete a survey template | Click `[Delete]` → confirm. | Template removed. Any live instances remain unless separately deleted. Event log records "Survey Deleted". |
+| T07-13 | AI survey generation prompt | Click the purple `[AI]` button in the survey list toolbar → read the prompt → click `[Copy Prompt]` → paste into a text editor. | The help window lists the steps and shows a prompt with a `<my_instructions>` section, a JSON Schema (question types text_multi, radio, checkboxes, boolean; no points or correct answers) and an example survey. A toast confirms the copy and the pasted text is the full prompt. |
+| T07-14 | Import an AI-generated survey | Replace the `<my_instructions>` line (e.g. "Feedback on training nights, anonymous"), paste the prompt into an AI chat → save the reply as `ai-survey.json` → click `[+]` → `[Import into Editor]` → choose the file → review → `[Save]`. | The questions load with their types and options, and the Anonymous toggle matches the file. The survey saves without errors and starts disabled. |
+| T07-15 | Invalid survey is rejected | In the builder, add a Radio question, delete all its options (leave the option boxes empty) → `[Save]`. Then `[Import All]` a JSON file containing a survey without questions (`structure` missing). | Save fails with a toast naming the problem (the question's options must contain at least 1 item); nothing is saved. The bulk import fails with "Import Failed: Schema Mismatch" and no surveys are replaced. |
 
 ---
 

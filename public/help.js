@@ -163,6 +163,14 @@ const helpContent = {
                 <li>You can select specific members or send to all active members.</li>
                 <li>Publishing generates a unique tracking link for each member and emails them an invitation (configured in <em>Templates</em>).</li>
             </ul>
+
+            <h3>3. AI Assistance</h3>
+            <ul>
+                <li>Click the purple <strong>AI</strong> button and <strong>Copy Prompt</strong>. Paste it into an AI chat (Gemini, ChatGPT, Claude…) and replace the <em>my_instructions</em> line with what the survey is about and whether it is anonymous.</li>
+                <li>The prompt's survey schema is built from this server's current survey rules, so it always matches this version.</li>
+                <li>Save the AI's reply as a <code>.json</code> file, click <strong>+</strong>, then <strong>Import into Editor</strong>. Review the questions, then <strong>Save</strong>.</li>
+                <li>A survey that breaks the rules (e.g. a choice question with no options) can't be saved; the error message says what to fix.</li>
+            </ul>
         `
     },
 

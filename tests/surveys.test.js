@@ -64,7 +64,18 @@ describe('Surveys API Endpoints (Isolated)', () => {
         it('should fail if name or structure is missing', async () => {
             const response = await request(app).post('/api/surveys').send({ name: 'Only Name' });
             expect(response.status).toBe(400);
-            expect(response.body.error).toMatch(/name and structure are required/);
+            expect(response.body.error).toBe('Validation Failed');
+            expect(response.body.details.join(' ')).toMatch(/structure/);
+            expect(db.createSurvey).not.toHaveBeenCalled();
+        });
+
+        it('should reject a survey whose questions break the schema', async () => {
+            const response = await request(app).post('/api/surveys').send({
+                name: 'Bad', structure: [{ id: 'fld_a1', type: 'radio', description: 'Q', options: [] }],
+            });
+            expect(response.status).toBe(400);
+            expect(response.body.details.join(' ')).toMatch(/options/);
+            expect(db.createSurvey).not.toHaveBeenCalled();
         });
 
         it('should create a new survey template', async () => {
@@ -149,5 +160,37 @@ describe('Surveys API Endpoints (Isolated)', () => {
             expect(response.body.stats.totalInvited).toBe(2);
             expect(response.body.stats.pending).toBe(1);
         });
+    });
+});
+
+describe('Survey schema and import validation', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    it('GET /api/surveys/schema returns the generated schema and example, not a survey lookup', async () => {
+        const res = await request(app).get('/api/surveys/schema');
+
+        expect(res.status).toBe(200);
+        expect(res.body.schema.title).toBe('OpReady member survey');
+        expect(res.body.schema.properties.structure).toBeDefined();
+        expect(res.body.example.structure.length).toBeGreaterThan(0);
+        expect(db.getSurveyById).not.toHaveBeenCalled();
+    });
+
+    it('POST /api/surveys/import/all rejects surveys that break the schema and imports nothing', async () => {
+        const file = Buffer.from(JSON.stringify([{ name: 'No structure' }]));
+        const res = await request(app).post('/api/surveys/import/all').attach('surveysFile', file, 'surveys.json');
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Import Failed: Schema Mismatch');
+        expect(db.importAllSurveys).not.toHaveBeenCalled();
+    });
+
+    it('POST /api/surveys/import/all imports valid surveys', async () => {
+        const file = Buffer.from(JSON.stringify([{ name: 'S', structure: [{ id: 'fld_a1', type: 'boolean', description: 'Q' }] }]));
+        const res = await request(app).post('/api/surveys/import/all').attach('surveysFile', file, 'surveys.json');
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ success: true, count: 1 });
+        expect(db.importAllSurveys).toHaveBeenCalled();
     });
 });

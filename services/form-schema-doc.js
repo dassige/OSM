@@ -1,18 +1,19 @@
 'use strict';
 
 /**
- * Publishes the form definition schema for authors and AI tools.
+ * Publishes the form and survey definition schemas for authors and AI tools.
  *
- * The JSON Schema is generated at runtime from the Joi `formSchema` in
- * middleware/validation.js — the same rules the server enforces on save/import — so
- * the Manage Forms "AI Form Generation" prompt follows schema changes without edits.
+ * Each JSON Schema is generated at runtime from a Joi schema in
+ * middleware/validation.js (`formSchema`, `surveySchema`) — the same rules the server
+ * enforces on save/import — so the Manage Forms and Manage Surveys AI generation
+ * prompts follow schema changes without edits.
  * Field explanations come from the Joi `.description()` texts; fields marked
  * `.meta({ internal: true })` are left out.
  *
  * Pure module: no DB, no I/O.
  */
 
-const { formSchema } = require('../middleware/validation');
+const { formSchema, surveySchema } = require('../middleware/validation');
 
 // "/^fld_[a-z0-9]+$/i" → "^fld_[a-z0-9]+$" (JSON Schema patterns carry no slashes/flags)
 function regexToPattern(str) {
@@ -194,16 +195,70 @@ const FORM_EXAMPLE = {
 };
 
 /**
+ * A small valid survey showing every question type. tests/form-schema-doc.test.js checks
+ * it against the live validator, like FORM_EXAMPLE.
+ */
+const SURVEY_EXAMPLE = {
+    name: 'Training Night Feedback',
+    intro: '<p>Help us plan next term\'s training nights. This short survey takes about two minutes and your answers are anonymous.</p>',
+    status: 0,
+    is_anonymous: 1,
+    structure: [
+        {
+            id: 'fld_trainingvalue01',
+            type: 'radio',
+            description: '<p>How useful were this term\'s training nights for your operational skills?</p>',
+            required: true,
+            options: ['Very useful', 'Useful', 'Somewhat useful', 'Not useful'],
+            renderAs: 'radio',
+        },
+        {
+            id: 'fld_topics02',
+            type: 'checkboxes',
+            description: '<p>Which topics would you like more training on? Select <strong>all</strong> that apply.</p>',
+            required: false,
+            options: ['Breathing apparatus', 'Pumps and hydrants', 'Road crash rescue', 'Hazardous materials', 'Other'],
+        },
+        {
+            id: 'fld_nighttime03',
+            type: 'boolean',
+            description: '<p>Does the current 7:00 pm start time suit you?</p>',
+            required: true,
+            options: [],
+            renderAs: 'radio',
+        },
+        {
+            id: 'fld_suggestions04',
+            type: 'text_multi',
+            description: '<p>Any other suggestions for training nights?</p>',
+            required: false,
+            options: [],
+        },
+    ],
+};
+
+function buildAuthoringSchema(joiSchema, title) {
+    return {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        title,
+        ...joiDescToJsonSchema(joiSchema.describe()),
+    };
+}
+
+/**
  * @returns {{ schema: object, example: object }} JSON Schema for a form definition file
  *   and a valid example form.
  */
 function getFormAuthoringSchema() {
-    const schema = {
-        $schema: 'https://json-schema.org/draft/2020-12/schema',
-        title: 'OpReady skill verification form',
-        ...joiDescToJsonSchema(formSchema.describe()),
-    };
-    return { schema, example: FORM_EXAMPLE };
+    return { schema: buildAuthoringSchema(formSchema, 'OpReady skill verification form'), example: FORM_EXAMPLE };
 }
 
-module.exports = { getFormAuthoringSchema, joiDescToJsonSchema, FORM_EXAMPLE };
+/**
+ * @returns {{ schema: object, example: object }} JSON Schema for a survey definition file
+ *   and a valid example survey.
+ */
+function getSurveyAuthoringSchema() {
+    return { schema: buildAuthoringSchema(surveySchema, 'OpReady member survey'), example: SURVEY_EXAMPLE };
+}
+
+module.exports = { getFormAuthoringSchema, getSurveyAuthoringSchema, joiDescToJsonSchema, FORM_EXAMPLE, SURVEY_EXAMPLE };

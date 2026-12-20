@@ -89,6 +89,71 @@ const validateBulkData = (data) => {
   });
 };
 
+// ── Survey template ─────────────────────────────────────────────────────────
+// Like formSchema, the .description() texts are published as the survey JSON Schema
+// (GET /api/surveys/schema → services/form-schema-doc.js) used by the Manage Surveys
+// "AI Survey Generation" prompt. Surveys are not scored: no answer key or points.
+// Kept lenient where the builder already allows it (empty question text, no questions
+// yet), so saving existing surveys keeps working.
+const surveyQuestionSchema = Joi.object({
+  id: Joi.string()
+    .pattern(/^fld_[a-z0-9]+$/)
+    .required()
+    .description('Unique question id: "fld_" followed by lowercase letters and digits only (no further underscores), e.g. "fld_trainingtimes01".'),
+  type: Joi.string()
+    .valid("text_multi", "radio", "checkboxes", "boolean")
+    .required()
+    .description('"radio" = single choice; "checkboxes" = multiple choice (select all that apply); "boolean" = Yes/No; "text_multi" = free-text paragraph answer.'),
+  description: Joi.string().allow("").required()
+    .description("The question text, as simple HTML (<p>, <strong>, <em>, <ul>/<li>, <br>)."),
+  required: Joi.boolean().default(false)
+    .description("Whether the member must answer before submitting."),
+  options: Joi.when("type", {
+    is: Joi.valid("radio", "checkboxes"),
+    then: Joi.array().items(Joi.string()).min(1).required(),
+    otherwise: Joi.array().max(0),
+  }).description('Answer options as plain text (no HTML). Required for "radio" and "checkboxes"; must be empty or left out for "boolean" and "text_multi".'),
+  renderAs: Joi.string().valid("radio", "dropdown").optional()
+    .description('How "radio" and "boolean" questions are displayed: "radio" buttons (default) or a "dropdown". Ignored for other types.'),
+  // Derived by the survey builder on save (name = id, label = plain-text question);
+  // accepted and kept, but not for authors to set.
+  name: Joi.string().allow("").optional().meta({ internal: true }),
+  label: Joi.string().allow("").optional().meta({ internal: true }),
+});
+
+const surveySchema = Joi.object({
+  name: Joi.string().required().trim().max(255)
+    .description('Survey title shown to members, e.g. "Training Night Feedback".'),
+  intro: Joi.string().allow("").default("")
+    .description("Introduction shown above the questions, as simple HTML (<p>, <strong>, <em>, <ul>/<li>, <a>). Say what the survey is for and roughly how long it takes."),
+  status: Joi.number().valid(0, 1).default(0)
+    .description("1 = active (can be published to members), 0 = draft. Use 0 so an admin reviews the survey before enabling it."),
+  is_anonymous: Joi.number().valid(0, 1).optional()
+    .description("1 = anonymous: responses are not linked to the member who gave them; 0 = identified: admins see who answered what."),
+  structure: Joi.array().items(surveyQuestionSchema).required()
+    .description("The questions, in the order they are shown."),
+}).unknown(true); // Allow other DB fields like id / public_id during validation
+
+const bulkSurveySchema = Joi.array().items(surveySchema).min(1).required();
+
+const validateSurvey = (req, res, next) => {
+  // PUT allows partial updates (e.g. the status toggle sends only { status }); noDefaults
+  // keeps the fields it left out untouched.
+  const schema = req.method === 'PUT'
+    ? surveySchema.fork(['name', 'structure'], (s) => s.optional())
+    : surveySchema;
+  const { error, value } = schema.validate(req.body, {
+    abortEarly: false,
+    stripUnknown: true,
+    noDefaults: req.method === 'PUT',
+  });
+  if (error) return res.status(400).json({ error: 'Validation Failed', details: error.details.map(d => d.message) });
+  req.body = value;
+  next();
+};
+
+const validateSurveyBulkData = (data) => bulkSurveySchema.validate(data, { abortEarly: false, stripUnknown: true });
+
 // ── Member ──────────────────────────────────────────────────────────────────
 
 const memberSchema = Joi.object({
@@ -189,4 +254,8 @@ const validateQuizGame = (req, res, next) => {
     next();
 };
 
-module.exports = { formSchema, validateForm, validateBulkData, validateMember, validateSkill, validateQuizGame };
+module.exports = {
+  formSchema, validateForm, validateBulkData,
+  surveySchema, validateSurvey, validateSurveyBulkData,
+  validateMember, validateSkill, validateQuizGame,
+};
