@@ -1343,6 +1343,29 @@ const spec = {
                 }
             }
         },
+        '/api/quiz/games/test-score': {
+            post: {
+                tags: ['Quiz'],
+                summary: 'Scoring simulator — score sample answers against a Score-based question list (admin)',
+                description: 'Scores sample answers against a (possibly unsaved) question list with the same logic as a real submission. When an AI provider is active (System Tools → AI), Paragraph (`text_multi`) answers with a reference answer are graded by it. Nothing is stored. Shares the AI test rate limit (10 requests per minute).',
+                requestBody: {
+                    required: true,
+                    content: { 'application/json': { schema: {
+                        type: 'object',
+                        required: ['questions', 'answers'],
+                        properties: {
+                            questions: { type: 'array', minItems: 1, maxItems: 200, items: { type: 'object' }, description: 'Quiz questions, same shape as a saved game' },
+                            answers:   { type: 'object', additionalProperties: true, description: 'Sample answers keyed by question id — array of strings for checkboxes' }
+                        }
+                    } } }
+                },
+                responses: {
+                    200: { description: '`{ achieved, maximum, feedback, aiEnabled }` — feedback is keyed by Paragraph question id: `{ score, reason, reviewSuggested? }`' },
+                    400: { description: 'Invalid questions or answers' },
+                    429: { description: 'AI test rate limit exceeded' }
+                }
+            }
+        },
         '/api/quiz/games/{id}': {
             get: {
                 tags: ['Quiz'],
@@ -1541,7 +1564,7 @@ const spec = {
                 summary: "Admin: view a player's submitted quiz with correct/incorrect answers marked",
                 parameters: [{ name: 'playerId', in: 'path', required: true, schema: { type: 'integer' } }],
                 responses: {
-                    200: { description: 'Submitted questions, answers, and score', content: { 'application/json': { schema: { type: 'object' } } } },
+                    200: { description: 'Submitted questions, answers and score, plus `aiFeedback`: the AI grading of Paragraph answers keyed by question id — `{ score, reason, reviewSuggested? }` — or `{}` when no AI grading ran', content: { 'application/json': { schema: { type: 'object' } } } },
                     400: { description: 'Player has not submitted yet', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                     404: { description: 'Player not found', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                 }
@@ -1553,7 +1576,7 @@ const spec = {
                 summary: "Admin: view a team's submitted quiz with correct/incorrect answers marked (Score-based team setups)",
                 parameters: [{ name: 'teamId', in: 'path', required: true, schema: { type: 'integer' } }],
                 responses: {
-                    200: { description: 'Submitted questions, answers, and score', content: { 'application/json': { schema: { type: 'object' } } } },
+                    200: { description: 'Submitted questions, answers and score, plus `aiFeedback`: the AI grading of Paragraph answers keyed by question id — `{ score, reason, reviewSuggested? }` — or `{}` when no AI grading ran', content: { 'application/json': { schema: { type: 'object' } } } },
                     400: { description: 'Team has not submitted yet', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
                     404: { description: 'Team not found', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
                 }
@@ -1591,6 +1614,7 @@ const spec = {
             post: {
                 tags: ['Live Quiz'],
                 summary: 'Public: submit a whole Score-based quiz for scoring (no auth) — Timed quizzes are answered live, one question at a time, via live-answer',
+                description: 'Paragraph answers with a reference answer are graded by the AI provider chosen in System Tools → AI (if one is active); the AI feedback is stored for the admin review.',
                 parameters: [{ name: 'code', in: 'path', required: true, schema: { type: 'string' } }],
                 requestBody: {
                     required: true,

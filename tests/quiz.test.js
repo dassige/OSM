@@ -20,7 +20,16 @@ jest.mock('../middleware/auth', () => ({
     ROLES: { guest: 0, simple: 1, admin: 2, superadmin: 3 }
 }));
 
+jest.mock('../middleware/rate-limiter', () => ({
+    aiTestLimiter: (req, res, next) => next(),
+}));
+jest.mock('../services/logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
+jest.mock('../services/ai-settings', () => ({ NONE: 'none', getActiveProviderId: jest.fn() }));
+jest.mock('../services/quiz-scoring', () => ({ calculateQuizScore: jest.fn() }));
+
 const db = require('../services/db');
+const aiSettings = require('../services/ai-settings');
+const { calculateQuizScore } = require('../services/quiz-scoring');
 const quizRoutes = require('../routes/api/quiz');
 
 const app = createTestApp({ path: '/api/quiz', router: quizRoutes });
@@ -179,5 +188,52 @@ describe('Quiz API Endpoints (Isolated)', () => {
             expect(response.body).toEqual({ success: true });
             expect(db.logEvent).toHaveBeenCalledWith('Test Admin', 'Quiz', 'Quiz Game Deleted', expect.objectContaining({ gameId: '1', gameName: 'Pump Ops' }));
         });
+    });
+});
+
+describe('POST /api/quiz/games/test-score (Scoring Simulator)', () => {
+    const questions = [
+        { id: 'q1', type: 'radio', options: ['A', 'B'], correctAnswer: 'A', points: 1 },
+        { id: 'q2', type: 'text_multi', description: 'Explain', correctAnswer: 'Ref', points: 2 },
+    ];
+
+    beforeEach(() => jest.clearAllMocks());
+
+    it('scores with AI when a provider is active and stores nothing', async () => {
+        aiSettings.getActiveProviderId.mockResolvedValue('jev');
+        calculateQuizScore.mockResolvedValue({ achieved: 2.5, maximum: 3, feedback: { q2: { score: 1.5, reason: 'ok' } }, aiProvider: 'jev' });
+
+        const res = await request(app).post('/api/quiz/games/test-score').send({ questions, answers: { q1: 'A', q2: 'text' } });
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ achieved: 2.5, maximum: 3, feedback: { q2: { score: 1.5, reason: 'ok' } }, aiEnabled: true });
+        expect(calculateQuizScore).toHaveBeenCalledWith(questions, { q1: 'A', q2: 'text' }, false); // third arg = skipAi
+        expect(db.logEvent).not.toHaveBeenCalled();
+    });
+
+    it('skips AI when evaluation is off', async () => {
+        aiSettings.getActiveProviderId.mockResolvedValue('none');
+        calculateQuizScore.mockResolvedValue({ achieved: 1, maximum: 3, feedback: {}, aiProvider: null });
+
+        const res = await request(app).post('/api/quiz/games/test-score').send({ questions, answers: { q1: 'A' } });
+
+        expect(res.body.aiEnabled).toBe(false);
+        expect(calculateQuizScore).toHaveBeenCalledWith(questions, { q1: 'A' }, true);
+    });
+
+    it('returns 400 for an empty question list or a bad answers object', async () => {
+        expect((await request(app).post('/api/quiz/games/test-score').send({ questions: [], answers: {} })).status).toBe(400);
+        expect((await request(app).post('/api/quiz/games/test-score').send({ questions, answers: ['A'] })).status).toBe(400);
+        expect(calculateQuizScore).not.toHaveBeenCalled();
+    });
+
+    it('returns 500 when scoring throws', async () => {
+        aiSettings.getActiveProviderId.mockResolvedValue('jev');
+        calculateQuizScore.mockRejectedValue(new Error('boom'));
+
+        const res = await request(app).post('/api/quiz/games/test-score').send({ questions, answers: {} });
+
+        expect(res.status).toBe(500);
+        expect(res.body.error).toBe('boom');
     });
 });

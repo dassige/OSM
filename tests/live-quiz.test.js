@@ -45,6 +45,12 @@ jest.mock('../services/mailer', () => ({
     sendQuizInvitation: jest.fn().mockResolvedValue(),
 }));
 
+// Paragraph answers are graded by the active AI provider (off unless a test turns it on)
+jest.mock('../services/ai-settings', () => ({
+    getActiveAiConfig: jest.fn().mockResolvedValue({ enabled: false, provider: 'none' }),
+}));
+jest.mock('../services/ai-service', () => ({ evaluateTextAnswer: jest.fn() }));
+
 jest.mock('../services/quiz-live-socket', () => ({
     broadcastQuizLive: jest.fn(),
     getJoinedParticipantIds: jest.fn().mockReturnValue([]),
@@ -64,6 +70,8 @@ jest.mock('../middleware/rate-limiter', () => ({
 
 const db = require('../services/db');
 const mailer = require('../services/mailer');
+const aiSettings = require('../services/ai-settings');
+const aiService = require('../services/ai-service');
 const { broadcastQuizLive, getJoinedParticipantIds } = require('../services/quiz-live-socket');
 const liveQuizRoutes = require('../routes/api/live-quiz');
 
@@ -319,6 +327,7 @@ describe('Live Quiz API Endpoints (Isolated)', () => {
             expect(response.body.questions).toEqual(sampleQuestions);
             expect(response.body.answers).toEqual({ fld_1: 'A' });
             expect(response.body.achievedScore).toBe(2);
+            expect(response.body.aiFeedback).toEqual({});
         });
 
         it('returns 400 when the player has not submitted yet', async () => {
@@ -457,6 +466,25 @@ describe('Live Quiz API Endpoints (Isolated)', () => {
     });
 
     describe('POST /api/live-quiz/play/:code/submit', () => {
+        it('grades a Paragraph answer with AI, stores the feedback and logs the provider', async () => {
+            const active = { enabled: true, provider: 'jev', model: 'jev-latest' };
+            aiSettings.getActiveAiConfig.mockResolvedValueOnce(active);
+            aiService.evaluateTextAnswer.mockResolvedValueOnce({ result: { score: 2, justification: 'Closest match: "Fully correct"' } });
+            db.getQuizPlayerByCode.mockResolvedValue({
+                status: 'sent', is_archived: false, member_name: 'Alice',
+                snapshot: { questions: [{ id: 'fld_p', type: 'text_multi', description: 'Explain', correctAnswer: 'Ref', points: 2 }] },
+            });
+
+            const response = await request(app).post('/api/live-quiz/play/abc123/submit').send({ fld_p: 'My answer' });
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({ success: true, achievedScore: 2, maxScore: 2 });
+            expect(db.submitQuizPlayerResponse).toHaveBeenCalledWith('abc123', { fld_p: 'My answer' }, 2, 2,
+                { fld_p: { score: 2, reason: 'Closest match: "Fully correct"' } });
+            expect(db.logEvent).toHaveBeenCalledWith('System', 'Quiz', 'Quiz Submitted & Scored',
+                expect.objectContaining({ aiUsed: true, aiProvider: 'jev' }));
+        });
+
         it('scores a Score-based submission and marks it submitted', async () => {
             db.getQuizPlayerByCode.mockResolvedValue({
                 status: 'sent', is_archived: false,
@@ -469,7 +497,7 @@ describe('Live Quiz API Endpoints (Isolated)', () => {
 
             expect(response.status).toBe(200);
             expect(response.body).toEqual({ success: true, achievedScore: 2, maxScore: 2 });
-            expect(db.submitQuizPlayerResponse).toHaveBeenCalledWith('abc123', { fld_1: 'A' }, 2, 2);
+            expect(db.submitQuizPlayerResponse).toHaveBeenCalledWith('abc123', { fld_1: 'A' }, 2, 2, {});
         });
 
         it('rejects a whole-quiz submission for a Timed session — those are answered live, one question at a time', async () => {
@@ -588,7 +616,7 @@ describe('Live Quiz API Endpoints (Isolated)', () => {
 
             expect(response.status).toBe(200);
             expect(response.body).toEqual({ success: true, achievedScore: 2, maxScore: 2 });
-            expect(db.submitTeamResponse).toHaveBeenCalledWith('abc123', { fld_1: 'A' }, 2, 2);
+            expect(db.submitTeamResponse).toHaveBeenCalledWith('abc123', { fld_1: 'A' }, 2, 2, {});
         });
 
         it('rejects a whole-quiz submission for a Timed team — answered live, one question at a time', async () => {

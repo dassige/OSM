@@ -493,7 +493,8 @@ A social-quiz feature for brigade learning sessions run in the social room: game
       * **Timed** games are simpler to build but always played live, host-driven — every question is a fixed 4-choice question with its own time limit. Each of the 4 answer slots always carries the same number and colour (1 Green, 2 Light Blue, 3 Red, 4 Yellow), matching the buttons shown during play. Scoring is speed-based: a correct answer given instantly earns full points, one given right at the deadline earns half, and a wrong answer or a timeout earns nothing.
       * Drag questions by their handle to reorder; click **Save** to persist.
 3.  **Editor Toolbar:**
-      * **Preview** and **Test** (Score-based games only) — preview shows a read-only, correct-answer-highlighted view of the game in a new tab; Test opens a scoring simulator to check point weighting.
+      * **Preview** and **Test** (Score-based games only) — preview shows a read-only, correct-answer-highlighted view of the game in a new tab; Test opens a scoring simulator to check point weighting (Paragraph answers are graded by AI there too, via `POST /api/quiz/games/test-score`).
+      * **Paragraph questions** (Score-based games) are graded by the AI provider chosen in **System Tools → AI** against the question's Reference Answer, like skill verification forms. The AI's points and reasoning are stored with the submission (migration 034) and shown on the admin review. Without a reference answer, or while AI evaluation is off, a Paragraph question scores no points.
       * **Export** / **Import** (both game types) — download or load a game's name, description, type, and question bank as a `.json` file.
       * **Start Single** (both game types) — starts an individual play session, one access code per member (see Phase 2 below).
       * **Start Teams** (both game types) — opens the drag-and-drop team builder, one access code per team (see Phase 3 below).

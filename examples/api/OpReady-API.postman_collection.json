@@ -632,6 +632,35 @@
                      "name":  "Quiz",
                      "description":  "Quiz game and question bank management for social learning sessions. Requires admin role.",
                      "item":  [
+{
+  "name": "Scoring Simulator (Test Score)",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Content-Type",
+        "value": "application/json"
+      }
+    ],
+    "url": {
+      "raw": "{{baseUrl}}/api/quiz/games/test-score",
+      "host": [
+        "{{baseUrl}}"
+      ],
+      "path": [
+        "api",
+        "quiz",
+        "games",
+        "test-score"
+      ]
+    },
+    "body": {
+      "mode": "raw",
+      "raw": "{\n  \"questions\": [\n    {\n      \"id\": \"fld_1\",\n      \"type\": \"radio\",\n      \"description\": \"Minimum approach distance to downed lines?\",\n      \"options\": [\n        \"2 m\",\n        \"8 m\"\n      ],\n      \"correctAnswer\": \"8 m\",\n      \"points\": 1\n    },\n    {\n      \"id\": \"fld_2\",\n      \"type\": \"text_multi\",\n      \"description\": \"Why must you stay back from downed lines?\",\n      \"correctAnswer\": \"- Ground gradient / step potential (1 pt)\\n- Risk of re-energisation (1 pt)\",\n      \"points\": 2\n    }\n  ],\n  \"answers\": {\n    \"fld_1\": \"8 m\",\n    \"fld_2\": \"The ground around it can be live and the line can come back on.\"\n  }\n}"
+    },
+    "description": "Admin — scores sample answers for a (possibly unsaved) Score-based question list with the same logic as a real submission. Paragraph answers are graded by the AI provider chosen in System Tools → AI, if one is active. Returns `{ achieved, maximum, feedback, aiEnabled }`. Nothing is stored. Shares the AI test rate limit (10/min)."
+  }
+},
                                   {
                                       "name":  "List Quiz Games",
                                       "request":  {

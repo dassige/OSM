@@ -241,17 +241,27 @@ async function getQuizPlayerReview(id) {
   } catch (e) {
     row.answers = {};
   }
+  row.aiFeedback = parseFeedback(row.ai_feedback);
   return row;
 }
 
-async function submitQuizPlayerResponse(code, submittedData, achieved, maxScore) {
+// aiFeedback: per-question AI grading of Paragraph answers ({} / null when none ran).
+async function submitQuizPlayerResponse(code, submittedData, achieved, maxScore, aiFeedback = null) {
   const db = await initDB();
   await db.run(
     `UPDATE quiz_players
-     SET status = 'submitted', submitted_data = ?, achieved_score = ?, max_score = ?, submitted_at = CURRENT_TIMESTAMP
+     SET status = 'submitted', submitted_data = ?, achieved_score = ?, max_score = ?, ai_feedback = ?, submitted_at = CURRENT_TIMESTAMP
      WHERE access_code = ?`,
-    JSON.stringify(submittedData), achieved, maxScore, code,
+    JSON.stringify(submittedData), achieved, maxScore, feedbackJson(aiFeedback), code,
   );
+}
+
+function feedbackJson(aiFeedback) {
+  return aiFeedback && Object.keys(aiFeedback).length ? JSON.stringify(aiFeedback) : null;
+}
+
+function parseFeedback(json) {
+  try { return json ? JSON.parse(json) : {}; } catch (e) { return {}; }
 }
 
 async function updateQuizSessionArchiveStatus(id, isArchived) {
@@ -405,13 +415,13 @@ async function getTeamByCode(code) {
   return row;
 }
 
-async function submitTeamResponse(code, submittedData, achieved, maxScore) {
+async function submitTeamResponse(code, submittedData, achieved, maxScore, aiFeedback = null) {
   const db = await initDB();
   await db.run(
     `UPDATE quiz_teams
-     SET status = 'submitted', submitted_data = ?, achieved_score = ?, max_score = ?, submitted_at = CURRENT_TIMESTAMP
+     SET status = 'submitted', submitted_data = ?, achieved_score = ?, max_score = ?, ai_feedback = ?, submitted_at = CURRENT_TIMESTAMP
      WHERE access_code = ?`,
-    JSON.stringify(submittedData), achieved, maxScore, code,
+    JSON.stringify(submittedData), achieved, maxScore, feedbackJson(aiFeedback), code,
   );
 }
 
@@ -435,6 +445,7 @@ async function getTeamReview(teamId) {
   } catch (e) {
     row.answers = {};
   }
+  row.aiFeedback = parseFeedback(row.ai_feedback);
   return row;
 }
 

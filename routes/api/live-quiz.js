@@ -306,6 +306,7 @@ router.get('/players/:playerId/review', hasRole('admin'), async (req, res) => {
       submittedAt: player.submitted_at,
       questions: player.snapshot.questions,
       answers: player.answers,
+      aiFeedback: player.aiFeedback || {},
     });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -326,6 +327,7 @@ router.get('/teams/:teamId/review', hasRole('admin'), async (req, res) => {
       submittedAt: team.submitted_at,
       questions: team.snapshot.questions,
       answers: team.answers,
+      aiFeedback: team.aiFeedback || {},
     });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -598,15 +600,18 @@ router.post('/play/:code/submit', publicSubmitLimiter, async (req, res) => {
     if (!answers || typeof answers !== 'object') return res.status(400).json({ error: 'Invalid submission data.' });
 
     // Score-based games mirror the Forms submission contract: a flat answer
-    // object (field.id -> value, or field.id[] -> array for checkboxes).
-    const { achieved, maximum } = calculateQuizScore(player.snapshot.questions, answers);
-    await db.submitQuizPlayerResponse(req.params.code, answers, achieved, maximum);
+    // object (field.id -> value, or field.id[] -> array for checkboxes). Paragraph
+    // answers are graded by the active AI provider (System Tools → AI), if any.
+    const { achieved, maximum, feedback, aiProvider } = await calculateQuizScore(player.snapshot.questions, answers);
+    await db.submitQuizPlayerResponse(req.params.code, answers, achieved, maximum, feedback);
 
     await db.logEvent('System', 'Quiz', 'Quiz Submitted & Scored', {
       sessionId: player.session_id,
       memberName: formatMemberName(player.member_rank, player.member_last_name, player.member_first_name, player.member_name),
       score: achieved,
       maxScore: maximum,
+      aiUsed: !!aiProvider,
+      ...(aiProvider && { aiProvider }),
     });
 
     res.json({ success: true, achievedScore: achieved, maxScore: maximum });
@@ -670,14 +675,16 @@ router.post('/team-play/:code/submit', publicSubmitLimiter, async (req, res) => 
     const answers = req.body;
     if (!answers || typeof answers !== 'object') return res.status(400).json({ error: 'Invalid submission data.' });
 
-    const { achieved, maximum } = calculateQuizScore(team.snapshot.questions, answers);
-    await db.submitTeamResponse(req.params.code, answers, achieved, maximum);
+    const { achieved, maximum, feedback, aiProvider } = await calculateQuizScore(team.snapshot.questions, answers);
+    await db.submitTeamResponse(req.params.code, answers, achieved, maximum, feedback);
 
     await db.logEvent('System', 'Quiz', 'Quiz Team Submitted & Scored', {
       teamSessionId: team.team_session_id,
       teamName: team.name,
       score: achieved,
       maxScore: maximum,
+      aiUsed: !!aiProvider,
+      ...(aiProvider && { aiProvider }),
     });
 
     res.json({ success: true, achievedScore: achieved, maxScore: maximum });

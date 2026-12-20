@@ -754,6 +754,7 @@ const helpContent = {
                 <li>Use the toolbar at the bottom of the editor to add questions — Score-based games offer all four question types; Timed games only offer 4-choice questions.</li>
                 <li>Drag the <strong>☰</strong> handle to reorder questions.</li>
                 <li>Mark the correct answer directly on each option (or Yes/No for boolean questions).</li>
+                <li><strong>Paragraph questions</strong> are graded by the AI chosen in <em>System Tools &rarr; AI</em>, against the <strong>Reference Answer</strong> — write the key points a full-marks answer contains. Without a reference answer, or while AI evaluation is off, a Paragraph question scores no points.</li>
                 <li><strong>Timed games:</strong> set a <strong>Time Limit</strong> per question — this drives the countdown and the speed-based scoring when played. Each of the 4 answer slots always carries the same number and colour — 1 Green, 2 Light Blue, 3 Red, 4 Yellow — matching the buttons players see during play.</li>
                 <li>The header shows <strong>Max Score Achievable</strong> (score-based) or <strong>Total Time</strong> (timed) as you build.</li>
                 <li>Click <strong>Save</strong> in the toolbar to persist your changes.</li>
@@ -762,7 +763,7 @@ const helpContent = {
             <h3>3. Editor Toolbar</h3>
             <ul>
                 <li><strong>Preview</strong> (Score-based only) — opens a read-only window showing exactly how the questions will appear, with correct answers highlighted. Prompts to save first if you have unsaved changes.</li>
-                <li><strong>Test</strong> (Score-based only) — opens a scoring simulator so you can answer the current (even unsaved) questions and check the point weighting works as expected.</li>
+                <li><strong>Test</strong> (Score-based only) — opens a scoring simulator so you can answer the current (even unsaved) questions and check the point weighting works as expected. When AI evaluation is on, Paragraph answers are graded by AI too, showing the points and reasoning.</li>
                 <li><strong>Start Single</strong> — starts an individual play session (either game type); an access code is always generated for each selected member, and an optional checkbox in the modal controls whether an invitation email is sent for each one. See <em>Live Quiz &rarr; Single Sessions</em> for tracking results.</li>
                 <li><strong>Start Teams</strong> — opens the drag-and-drop team builder to organize members into teams. Each team plays together on the captain's device, and the score is attributed to the team. See <em>Live Quiz &rarr; Team Setups</em>.</li>
                 <li><strong>Export</strong> — downloads the game's name, description, type, and full question bank as a <code>.json</code> file.</li>
@@ -994,7 +995,8 @@ const helpContent = {
                     <span style="background:#f8d7da; padding:0 4px;">Red</span> indicates an incorrect one.
                 </li>
                 <li>A dashed green outline marks the correct option when a different one was chosen.</li>
-                <li>Free-text answers are shown as submitted — these are not auto-scored.</li>
+                <li>Paragraph answers show the <strong>AI score and reasoning</strong> when the AI graded them, with a <strong>Review suggested</strong> tag when it was unsure. Quiz scores can't be adjusted by hand.</li>
+                <li>"Not graded by AI" means AI evaluation was off (or failed) when the quiz was submitted, so the answer earned no points.</li>
             </ul>
         `
     },
@@ -1058,7 +1060,7 @@ const helpContent = {
     }
 
     // DYNAMIC QUIZ-PLAY LOGIC
-    if (path.includes("quiz-play") && params.has('reviewId')) {
+    if (path.includes("quiz-play") && (params.has('reviewId') || params.has('reviewTeamId'))) {
         key = "quiz-play-review";
     }
 

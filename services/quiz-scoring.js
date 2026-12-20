@@ -1,38 +1,25 @@
 // services/quiz-scoring.js
-// Mirrors forms-service.js's calculateFormScore — the schemas are identical by
-// design — minus AI evaluation, since quiz Paragraph questions are not auto-scored
-// (consistent with the Test simulator in quiz-games.js).
 
-function calculateQuizScore(questions, submittedData) {
-  let achieved = 0;
-  let maximum = 0;
-
-  for (const q of questions || []) {
-    const weight = parseFloat(q.points) || 0;
-    maximum += weight;
-
-    const submitted = submittedData[q.id] || submittedData[`${q.id}[]`];
-    if (!submitted) continue;
-
-    if (q.type === "radio" || q.type === "boolean") {
-      if (submitted === q.correctAnswer) achieved += weight;
-    } else if (q.type === "checkboxes") {
-      const correctArr = Array.isArray(q.correctAnswer) ? q.correctAnswer : [];
-      const subArr = Array.isArray(submitted) ? submitted : [submitted];
-      if (correctArr.length === 0) continue;
-
-      const pointsPerOption = weight / correctArr.length;
-      let questionScore = 0;
-      subArr.forEach((val) => {
-        if (correctArr.includes(val)) questionScore += pointsPerOption;
-        else questionScore -= pointsPerOption;
-      });
-      achieved += Math.max(0, questionScore);
-    }
-    // text_multi is excluded from auto-scoring.
-  }
-
-  return { achieved, maximum };
+/**
+ * Scores a Score-based quiz submission. Quiz questions share the form question schema
+ * by design, so this delegates to forms-service.js's calculateFormScore: choice
+ * questions are scored the same way, and Paragraph questions with a reference answer
+ * are graded by the AI provider chosen in System Tools → AI (when one is active).
+ *
+ * @param {Array} questions
+ * @param {object} submittedData - question id → answer (array for checkboxes)
+ * @param {boolean} [skipAi=false] - score choice questions only
+ * @returns {Promise<{ achieved, maximum, feedback, aiProvider }>} `feedback` holds the
+ *   AI result per Paragraph question; `aiProvider` is null when no AI grading ran.
+ */
+async function calculateQuizScore(questions, submittedData, skipAi = false) {
+  // Lazy require: forms-service loads the DB barrel, which itself loads this module.
+  const { calculateFormScore } = require("./forms-service");
+  const { achieved, maximum, feedback, aiProvider } =
+    await calculateFormScore(questions || [], submittedData || {}, skipAi);
+  // Without AI the form scorer marks Paragraph answers "Manual review required" —
+  // quizzes have no manual review, so keep feedback only when AI actually graded.
+  return { achieved, maximum, feedback: aiProvider ? feedback : {}, aiProvider: aiProvider || null };
 }
 
 // Timed games are always played against the clock — even solo or as one team on

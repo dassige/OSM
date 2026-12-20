@@ -221,7 +221,7 @@
                     <div id="questionsCanvas"></div>
 
                     <div id="scoreToolbox" class="toolbox">
-                        <button class="btn-tool" onclick="addQuestion('text_multi')" title="Add a free-text question (manual grading)">+ Paragraph</button>
+                        <button class="btn-tool" onclick="addQuestion('text_multi')" title="Add a free-text question (graded by AI against its reference answer)">+ Paragraph</button>
                         <button class="btn-tool" onclick="addQuestion('radio')" title="Add a single-choice question">+ Radio</button>
                         <button class="btn-tool" onclick="addQuestion('checkboxes')" title="Add a multiple-response question">+ Checkboxes</button>
                         <button class="btn-tool" onclick="addQuestion('boolean')" title="Add a Yes/No question">+ Yes/No</button>
@@ -319,7 +319,7 @@
             <span class="close-btn" onclick="closeModal('testScoringModal')">&times;</span>
             <h2 style="margin-top:0; color:var(--info);">Scoring Simulator</h2>
             <p style="font-size:0.9em; color:var(--text-muted); margin-bottom:20px;">
-                Fill out the questions below to test your point weighting and correct-answer setup.
+                Fill out the questions below to test your point weighting and correct-answer setup. When AI evaluation is on, Paragraph answers are graded by AI too.
             </p>
 
             <div id="testResultBanner" style="display:none; padding:15px; border-radius:6px; margin-bottom:20px; text-align:center;">
@@ -330,8 +330,8 @@
             </div>
 
             <div class="modal-actions-right">
-                <button onclick="closeModal('testScoringModal')" class="btn-secondary">Close</button>
-                <button onclick="runQuizScoringSimulation()" class="btn-success">Calculate Score</button>
+                <button onclick="closeModal('testScoringModal')" class="btn-secondary" title="Close the scoring simulator">Close</button>
+                <button id="btnRunQuizScoringSimulation" onclick="runQuizScoringSimulation()" class="btn-success" title="Score the sample answers (Paragraph answers are graded by AI when it is on)">Calculate Score</button>
             </div>
         </div>
     </div>

@@ -218,6 +218,27 @@ test.describe('Smoke — authenticated pages', () => {
     expect(errors, `JS errors in the AI survey generation help:\n${errors.join('\n')}`).toEqual([]);
   });
 
+  test('Quiz review — Paragraph answers show the AI score and reasoning', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    await page.route('**/api/live-quiz/players/7/review', (route) => route.fulfill({ json: {
+      sessionName: 'Pump Ops', member: 'Alice', achievedScore: 2.5, maxScore: 5, submittedAt: '2026-12-21 09:00:00',
+      questions: [
+        { id: 'fld_r', type: 'radio', description: 'Pick A', options: ['A', 'B'], correctAnswer: 'A', points: 1 },
+        { id: 'fld_p', type: 'text_multi', description: 'Explain', correctAnswer: 'Ref', points: 2 },
+        { id: 'fld_q', type: 'text_multi', description: 'Explain more', correctAnswer: 'Ref', points: 2 },
+      ],
+      answers: { fld_r: 'A', fld_p: 'Keep 8 m back', fld_q: 'Not sure' },
+      aiFeedback: { fld_p: { score: 1.5, reason: 'Closest match: "<b>Mostly correct</b>"', reviewSuggested: true } },
+    } }));
+    await loadPage(page, '/quiz-play.html?reviewId=7');
+    const graded = page.locator('.question-card', { hasText: 'Keep 8 m back' });
+    await expect(graded).toContainText('AI: 1.5 / 2 pts');
+    await expect(graded).toContainText('Closest match: "<b>Mostly correct</b>"'); // provider text shown escaped, not as HTML
+    await expect(graded.locator('.ai-review-tag')).toHaveText('Review suggested');
+    await expect(page.locator('.question-card', { hasText: 'Not sure' })).toContainText('Not graded by AI');
+    expect(errors, `JS errors on the quiz review page:\n${errors.join('\n')}`).toEqual([]);
+  });
+
   test('System Tools — AI tab: unconfigured providers are disabled, configured ones can be chosen', async ({ page }) => {
     const errors = attachErrorListeners(page);
     // The smoke server runs in demo mode (saving disabled) — pretend production for this page only.

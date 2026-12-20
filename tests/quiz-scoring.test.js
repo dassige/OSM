@@ -1,3 +1,11 @@
+// calculateQuizScore delegates to the form scorer, which grades Paragraph answers with
+// the active AI provider — mock both so no DB or network is touched.
+jest.mock('../services/db', () => ({}));
+jest.mock('../services/ai-settings', () => ({
+    getActiveAiConfig: jest.fn().mockResolvedValue({ enabled: false, provider: 'none' }),
+}));
+jest.mock('../services/ai-service', () => ({ evaluateTextAnswer: jest.fn() }));
+
 const { calculateQuizScore, calculateTimedQuizScore, scoreTimedAnswer } = require('../services/quiz-scoring');
 
 describe('calculateTimedQuizScore', () => {
@@ -88,13 +96,55 @@ describe('scoreTimedAnswer (single live-hosted question, Phase 4)', () => {
     });
 });
 
-describe('calculateQuizScore (Score-based, unaffected by the Timed changes)', () => {
-    it('still scores a simple radio question correctly', () => {
-        const { achieved, maximum } = calculateQuizScore(
+describe('calculateQuizScore (Score-based)', () => {
+    const aiSettings = require('../services/ai-settings');
+    const aiService = require('../services/ai-service');
+    const paragraph = { id: 'q2', type: 'text_multi', description: 'Explain', correctAnswer: '- Stay 8 m away (2 pts)', points: 2 };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        aiSettings.getActiveAiConfig.mockResolvedValue({ enabled: false, provider: 'none' });
+    });
+
+    it('still scores a simple radio question correctly', async () => {
+        const { achieved, maximum } = await calculateQuizScore(
             [{ id: 'q1', type: 'radio', correctAnswer: 'A', points: 5 }],
             { q1: 'A' },
         );
         expect(achieved).toBe(5);
         expect(maximum).toBe(5);
+    });
+
+    it('grades a Paragraph answer with the active AI provider', async () => {
+        const active = { enabled: true, provider: 'jev', model: 'jev-latest' };
+        aiSettings.getActiveAiConfig.mockResolvedValue(active);
+        aiService.evaluateTextAnswer.mockResolvedValue({ result: { score: 1.5, justification: 'Closest match: "Mostly correct"', reviewSuggested: true } });
+
+        const out = await calculateQuizScore(
+            [{ id: 'q1', type: 'radio', correctAnswer: 'A', points: 1 }, paragraph],
+            { q1: 'A', q2: 'Keep well back' },
+        );
+
+        expect(aiService.evaluateTextAnswer).toHaveBeenCalledWith('Explain', '- Stay 8 m away (2 pts)', 'Keep well back', 2, active);
+        expect(out).toEqual({
+            achieved: 2.5, maximum: 3, aiProvider: 'jev',
+            feedback: { q2: { score: 1.5, reason: 'Closest match: "Mostly correct"', reviewSuggested: true } },
+        });
+    });
+
+    it('awards nothing and keeps no feedback for Paragraph answers while AI is off', async () => {
+        const out = await calculateQuizScore([paragraph], { q2: 'Keep well back' });
+
+        expect(aiService.evaluateTextAnswer).not.toHaveBeenCalled();
+        expect(out).toEqual({ achieved: 0, maximum: 2, feedback: {}, aiProvider: null });
+    });
+
+    it('skips AI when asked to', async () => {
+        aiSettings.getActiveAiConfig.mockResolvedValue({ enabled: true, provider: 'jev' });
+
+        const out = await calculateQuizScore([paragraph], { q2: 'x' }, true);
+
+        expect(aiService.evaluateTextAnswer).not.toHaveBeenCalled();
+        expect(out.aiProvider).toBeNull();
     });
 });

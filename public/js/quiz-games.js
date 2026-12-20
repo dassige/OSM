@@ -520,8 +520,15 @@ function testScoring() {
       q.options.forEach((opt) => {
         html += `<label style="display:block; margin:5px 0; cursor:pointer;"><input type="checkbox" name="test_${q.id}" value="${esc(opt)}"> ${esc(opt)}</label>`;
       });
+    } else if (q.type === 'text_multi' && uiConfig?.aiEnabled && q.correctAnswer) {
+      html += `<textarea name="test_${q.id}" rows="3" style="width:100%; box-sizing:border-box; padding:8px; border-radius:4px; border:1px solid var(--border-color); background:var(--input-bg); color:var(--text-main);"
+                  placeholder="Type a sample answer..." title="Sample answer to be scored by the AI evaluator"></textarea>
+               <div style="font-size:0.85em; color:var(--text-muted); margin-top:4px;">Scored by AI against the reference answer.</div>
+               <div id="test_ai_${q.id}"></div>`;
+    } else if (q.type === 'text_multi' && uiConfig?.aiEnabled) {
+      html += `<div style="font-style:italic; color:#999;">No reference answer — the AI can't grade this question, so it scores no points.</div>`;
     } else {
-      html += `<div style="font-style:italic; color:#999;">Paragraph questions are excluded from auto-scoring.</div>`;
+      html += `<div style="font-style:italic; color:#999;">Paragraph questions score no points while AI evaluation is off (System Tools → AI).</div>`;
     }
 
     div.innerHTML = html;
@@ -531,8 +538,83 @@ function testScoring() {
   openModal('testScoringModal');
 }
 
+// With an AI provider active, the whole attempt is scored server-side (same logic as a
+// real submission) so Paragraph answers are graded too.
+async function runQuizScoringSimulationWithAi(data) {
+  const answers = {};
+  data.questions.forEach((q) => {
+    const inputs = Array.from(document.getElementsByName(`test_${q.id}`));
+    if (q.type === 'checkboxes') {
+      const selected = inputs.filter((i) => i.checked).map((i) => i.value);
+      if (selected.length) answers[q.id] = selected;
+    } else if (q.type === 'text_multi') {
+      const value = inputs[0]?.value.trim();
+      if (value) answers[q.id] = value;
+    } else {
+      const selected = inputs.find((i) => i.checked);
+      if (selected) answers[q.id] = selected.value;
+    }
+  });
+
+  const btn = document.getElementById('btnRunQuizScoringSimulation');
+  if (btn) btn.disabled = true;
+  if (window.showGlobalSpinner) showGlobalSpinner('AI is evaluating the answers...');
+  try {
+    const res = await fetch('/api/quiz/games/test-score', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questions: data.questions, answers }),
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Scoring failed');
+
+    data.questions.forEach((q) => {
+      const box = document.getElementById(`test_ai_${q.id}`);
+      if (box) renderQuizTestAiFeedback(box, result.feedback[q.id], q.points);
+    });
+    showQuizSimulationResult(result.achieved, result.maximum);
+  } catch (e) {
+    showToast('Scoring simulation failed: ' + e.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+    if (window.hideGlobalSpinner) hideGlobalSpinner();
+  }
+}
+
+// Shows the AI's points and reasoning under a simulated Paragraph answer.
+// Built with textContent — the reason text comes from the AI provider.
+function renderQuizTestAiFeedback(box, fb, points) {
+  box.innerHTML = '';
+  if (!fb) return;
+  box.style.cssText = 'margin-top:8px; padding:8px 10px; border-radius:4px; border:1px solid var(--border-color); background:var(--bg-card); font-size:0.9em;';
+  const head = document.createElement('strong');
+  head.textContent = `AI: ${fb.score} / ${points} pts`;
+  const reason = document.createElement('div');
+  reason.style.fontStyle = 'italic';
+  reason.textContent = fb.reason || '';
+  box.append(head, reason);
+  if (fb.reviewSuggested) {
+    const tag = document.createElement('span');
+    tag.textContent = 'Review suggested';
+    tag.title = 'The AI was not confident in this score';
+    tag.style.cssText = 'display:inline-block; margin-top:4px; background:var(--warning); color:#212529; padding:1px 6px; border-radius:4px; font-size:0.85em; font-weight:bold;';
+    box.appendChild(tag);
+  }
+}
+
+function showQuizSimulationResult(achieved, maximum) {
+  const banner = document.getElementById('testResultBanner');
+  const scoreText = document.getElementById('testScoreText');
+  const pct = maximum > 0 ? (achieved / maximum) * 100 : 0;
+  banner.style.display = 'block';
+  banner.style.background = 'var(--bg-card)';
+  banner.style.border = '1px solid var(--border-color)';
+  scoreText.textContent = `Score: ${achieved.toFixed(2)} / ${maximum.toFixed(2)} (${pct.toFixed(1)}%)`;
+}
+
 function runQuizScoringSimulation() {
   const data = getGameData();
+  if (uiConfig?.aiEnabled && data.game_type !== 'timed') return runQuizScoringSimulationWithAi(data);
   let achieved = 0;
   let maximum = 0;
 
@@ -558,14 +640,7 @@ function runQuizScoringSimulation() {
     }
   });
 
-  const banner = document.getElementById('testResultBanner');
-  const scoreText = document.getElementById('testScoreText');
-  const pct = maximum > 0 ? (achieved / maximum) * 100 : 0;
-
-  banner.style.display = 'block';
-  banner.style.background = 'var(--bg-card)';
-  banner.style.border = '1px solid var(--border-color)';
-  scoreText.textContent = `Score: ${achieved.toFixed(2)} / ${maximum.toFixed(2)} (${pct.toFixed(1)}%)`;
+  showQuizSimulationResult(achieved, maximum);
 }
 
 // --- Import / Export (single game) ---
@@ -888,8 +963,8 @@ function renderQuestionItem(q) {
   } else if (q.type === 'text_multi') {
     html += `
       <div class="form-group">
-        <label>Expected/Reference Answer (Admin Use)</label>
-        <textarea class="reference-answer-input" rows="3" style="width:100%; box-sizing:border-box; padding:12px; border-radius:4px; border:1px solid #ccc;" placeholder="Provide reference text for evaluation..."></textarea>
+        <label>Reference Answer (graded by AI)</label>
+        <textarea class="reference-answer-input" rows="3" style="width:100%; box-sizing:border-box; padding:12px; border-radius:4px; border:1px solid #ccc;" placeholder="Key points a full-marks answer contains — the AI grades answers against this..." title="Reference answer the AI grader compares answers with; without it the question scores no points"></textarea>
       </div>`;
   }
 

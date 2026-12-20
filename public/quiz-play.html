@@ -144,6 +144,17 @@
             color: var(--primary);
         }
 
+        .ai-review-tag {
+            display: inline-block;
+            margin-top: 4px;
+            background: var(--warning);
+            color: #212529;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            font-weight: bold;
+        }
+
         .review-info-panel {
             background: var(--bg-card);
             border: 1px solid var(--border-color);
@@ -378,9 +389,22 @@
 
                 let inputHtml = '';
                 switch (field.type) {
-                    case 'text_multi':
+                    case 'text_multi': {
                         inputHtml = `<textarea rows="4" disabled style="width:100%; box-sizing:border-box; padding:12px;" class="${isUnanswered ? 'review-unanswered' : ''}">${esc(subArr.join('\n'))}</textarea>`;
+                        // AI grading of the Paragraph answer (System Tools → AI), when it ran
+                        const fb = (data.aiFeedback || {})[field.id];
+                        if (fb) {
+                            const pts = parseFloat(field.points) || 0;
+                            inputHtml += `<div class="reference-box" title="Scored by AI against the reference answer">
+                                <strong>AI: ${esc(fb.score)} / ${esc(pts)} pts</strong>
+                                <div style="font-style:italic;">${esc(fb.reason || '')}</div>
+                                ${fb.reviewSuggested ? '<span class="ai-review-tag" title="The AI was not confident in this score">Review suggested</span>' : ''}
+                            </div>`;
+                        } else if (!isUnanswered && field.correctAnswer) {
+                            inputHtml += `<div class="reference-box">Not graded by AI — no points awarded for this answer.</div>`;
+                        }
                         break;
+                    }
                     case 'radio':
                     case 'boolean': {
                         const opts = field.type === 'boolean' ? ['Yes', 'No'] : (field.options || []);

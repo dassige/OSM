@@ -2,6 +2,57 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.5.0] - 2026/12/21
+
+- feat: AI grading of quiz Paragraph questions
+
+Score-based quiz games scored Paragraph questions as zero, yet still
+counted their points in the maximum, so a quiz with Paragraph questions
+could never reach 100%. The editor's reference answer was collected but
+never used.
+
+Scoring
+- calculateQuizScore (services/quiz-scoring.js) is now async and hands
+  off to forms-service's calculateFormScore, since quiz questions share
+  the form question schema. Choice questions score as before, and
+  Paragraph answers with a reference answer are graded by the AI
+  provider chosen in System Tools → AI. It returns
+  { achieved, maximum, feedback, aiProvider }. Feedback is kept only
+  when AI actually graded (quizzes have no manual review).
+
+Storage and routes
+- Migration 034: ai_feedback TEXT on quiz_players and quiz_teams.
+- db/quiz.js: submitQuizPlayerResponse / submitTeamResponse store the
+  feedback; the player and team review getters return it as aiFeedback.
+- live-quiz.js: player and team submits await AI scoring, store the
+  feedback, and log aiUsed / aiProvider in "Quiz Submitted & Scored" /
+  "Quiz Team Submitted & Scored". The review endpoints return
+  aiFeedback.
+- New POST /api/quiz/games/test-score (admin, AI test rate limit):
+  scoring simulator for unsaved Score-based questions, with AI grading
+  of Paragraph answers when a provider is active. Read-only.
+
+UI
+- quiz-play.html review: Paragraph answers show "AI: N / P pts" with
+  the AI's reasoning (escaped) and a "Review suggested" tag when it was
+  unsure. Ungraded answers say "Not graded by AI — no points awarded".
+- quiz-games: the Test simulator gives Paragraph questions an answer
+  box and grades them server-side when AI is on, and explains the
+  no-AI case. The Paragraph field is relabelled "Reference Answer
+  (graded by AI)", with a matching tooltip on the + Paragraph button.
+- help.js: quiz editor and review help updated; the review help now
+  also shows on team reviews (reviewTeamId), which it didn't before.
+
+Docs and tests
+- OpenAPI (new test-score path, aiFeedback in the review responses,
+  submit description), Postman (Scoring Simulator in the Quiz folder),
+  README, UAT T27-21, T28-39 and T28-40 (md + csv).
+- quiz-scoring tests cover AI grading, AI off, and skipAi; live-quiz
+  tests cover AI-graded submits and aiFeedback in reviews; quiz route
+  tests cover the simulator; a Playwright test covers the review page.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.4.2] - 2026/12/21
 
 - feat: AI survey generation prompt built from the live survey schema
