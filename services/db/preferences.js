@@ -11,6 +11,15 @@ async function getPreferences() {
   return prefs;
 }
 
+// One global preference, or null when it has never been saved.
+async function getPreference(key) {
+  const db = await initDB();
+  const row = await db.get("SELECT value FROM preferences WHERE key = ?", key);
+  if (!row) return null;
+  try { return JSON.parse(row.value); }
+  catch (e) { return row.value; }
+}
+
 async function savePreference(key, value) {
   const db = await initDB();
   await db.run(
@@ -48,4 +57,4 @@ async function saveUserPreference(userId, key, value) {
   );
 }
 
-module.exports = { getPreferences, savePreference, getAllUserPreferences, getUserPreference, saveUserPreference };
+module.exports = { getPreferences, getPreference, savePreference, getAllUserPreferences, getUserPreference, saveUserPreference };

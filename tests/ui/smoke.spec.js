@@ -204,6 +204,41 @@ test.describe('Smoke — authenticated pages', () => {
     expect(errors, `JS errors in the AI form generation help:\n${errors.join('\n')}`).toEqual([]);
   });
 
+  test('System Tools — AI tab: unconfigured providers are disabled, configured ones can be chosen', async ({ page }) => {
+    const errors = attachErrorListeners(page);
+    // The smoke server runs in demo mode (saving disabled) — pretend production for this page only.
+    await page.route('**/ui-config', async (route) => {
+      const res = await route.fetch();
+      route.fulfill({ response: res, json: { ...(await res.json()), appMode: 'production' } });
+    });
+    await page.route('**/api/system/ai-settings', (route) => route.fulfill({ json: {
+      activeProvider: 'none', selectedProvider: 'none',
+      providers: [
+        { id: 'gemini-decision', label: 'Google Gemini Decision', kind: 'decision', description: 'Decision model.', model: 'gemini-decision-2', configured: true, missing: [] },
+        { id: 'jev', label: 'TypeSafe Jev', kind: 'decision', description: 'Decision model.', model: 'jev-latest', configured: false, missing: ['JEV_API_KEY'] },
+        { id: 'gemini', label: 'Google Gemini (LLM)', kind: 'llm', description: 'LLM.', model: null, configured: false, missing: ['GEMINI_MODEL'] },
+        { id: 'ollama', label: 'Ollama (self-hosted LLM)', kind: 'llm', description: 'LLM.', model: null, configured: false, missing: ['OLLAMA_BASE_URL', 'OLLAMA_MODEL'] },
+      ],
+    } }));
+    await loadPage(page, '/system-tools.html');
+    await page.click('.st-tab-btn[data-tab="ai"]');
+
+    const jev = page.locator('.ai-provider', { hasText: 'TypeSafe Jev' });
+    await expect(jev).toContainText('Must be enabled by the system administrator');
+    await expect(jev).toContainText('JEV_API_KEY');
+    await expect(jev.locator('input[type="radio"]')).toBeDisabled();
+    await expect(page.locator('.ai-provider', { hasText: 'Off' })).toContainText('Active');
+
+    const save = page.locator('#btnSaveAiProvider');
+    await expect(save).toBeDisabled();
+    await page.locator('.ai-provider', { hasText: 'Google Gemini Decision' }).locator('input[type="radio"]').check();
+    await expect(save).toBeEnabled();
+
+    // Test Lab: a provider without its key can't be picked
+    await expect(page.locator('#testAiProvider option[value="jev"]')).toBeDisabled();
+    expect(errors, `JS errors on the AI tab:\n${errors.join('\n')}`).toEqual([]);
+  });
+
   test('System Tools — AMS tab shows the data loaded from / up to dates', async ({ page }) => {
     const errors = attachErrorListeners(page);
     await page.route('**/api/ams/summary', (route) => route.fulfill({ json: {

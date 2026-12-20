@@ -2,6 +2,73 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.4.0] - 2026/12/21
+
+- feat: Gemini Decision AI provider, chosen in System Tools → AI
+
+Adds Google's Gemini Decisions API as a fourth AI provider for grading
+paragraph answers, alongside TypeSafe Jev, Gemini (LLM) and Ollama. The
+active provider is now chosen by a superadmin in System Tools → AI
+instead of in the .env. The .env keeps only each provider's connection
+settings.
+
+Providers
+- New gemini-decision provider (ai-service.js): POST
+  generativelanguage.googleapis.com/v1beta/decisions with
+  x-goog-api-key. The question, reference and member answer are sent as
+  one JSON text input; the instructions and the five grading levels are
+  fixed strings, so member text can't change the question. A request
+  blocked by Google's safety filter scores 0 and is flagged for review.
+- Jev and Gemini Decision share the grading scale and the result logic
+  (half-point rounding, closest level, confidence, review flag). Jev's
+  prompt wording is unchanged.
+
+Active provider
+- New services/ai-settings.js: a provider catalog built from the .env
+  (configured yes/no, missing settings, model) and the active provider,
+  stored as the global preference `ai_provider`. A saved provider that
+  loses its settings counts as off.
+- New GET/PUT /api/system/ai-settings (superadmin). PUT refuses unknown
+  or unconfigured providers, is blocked in demo mode, and logs
+  "AI Provider Changed" (category System).
+- Grading, the scoring simulator, /ui-config (aiEnabled) and the live
+  form submission log read the active provider. The submission log
+  entry now records aiProvider.
+
+Configuration
+- Per-provider settings: GEMINI_API_KEY, GEMINI_DECISION_MODEL
+  (default gemini-decision-2), GEMINI_DECISION_MIN_CONFIDENCE,
+  GEMINI_MODEL, JEV_API_KEY, JEV_MODEL, JEV_MIN_CONFIDENCE,
+  OLLAMA_BASE_URL, OLLAMA_MODEL.
+- Legacy ENABLE_AI_EVALUATION / AI_PROVIDER / AI_MODEL only set the
+  initial provider until one is saved in the page, so existing installs
+  keep grading after the upgrade. A leftover AI_MODEL on its own is
+  ignored.
+- .example.env placeholder keys (your_..._here) count as not set.
+- A missing provider setting no longer stops startup: env-validator
+  logs a warning and AI evaluation stays off.
+
+UI (system-tools.html)
+- New "AI Answer Evaluation" card: Off plus the four providers, with
+  descriptions and Decision/Language model tags. Unconfigured providers
+  are greyed out with "Must be enabled by the system administrator" and
+  the missing settings listed. Save asks for confirmation. A red notice
+  shows when the saved provider has lost its settings.
+- Test Lab: Gemini Decision added; unconfigured providers can't be
+  picked; an empty model uses the server's model. API keys now always
+  come from the server (browser-sent keys are ignored).
+
+Docs and tests
+- OpenAPI, Postman and Newman (GET ai-settings), help.js, README,
+  CLAUDE.md, .example.env (with a description for every legacy
+  variable), setup-env options, UAT T17-41 to T17-49 (md + csv) and
+  Appendix A/B.
+- New tests: ai-settings, ai-settings routes, config-ai, Gemini Decision
+  adapter cases, and a Playwright test of the AI tab. Updated the
+  forms, forms-service, env-validator and ai-service suites.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [4.3.3] - 2026/12/21
 
 - feat: AI form generation prompt built from the live form schema

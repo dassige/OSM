@@ -208,12 +208,21 @@ Open the `.env` file and configure the following parameters:
   * `DEFAULT_MAX_TRIES`: Max number of attempts allowed per form (default: 3).
 
 #### **AI Evaluation Configuration (Optional)**
-  * `ENABLE_AI_EVALUATION`: Set to `true` to enable AI-based paragraph grading.
-  * `AI_PROVIDER`: `gemini`, `ollama`, or `jev` (TypeSafe AI).
-  * `AI_MODEL`: E.g., `gemini-1.5-pro`, `llama3`, or `jev-latest` (the default when the provider is `jev` and `AI_MODEL` is unset).
-  * `GEMINI_API_KEY`: Required if provider is Gemini.
-  * `JEV_API_KEY`: Required if provider is Jev. Requests go only to `https://api.typesafe.ai`.
-  * `JEV_MIN_CONFIDENCE`: Jev confidence threshold, 0–1 (default `0.6`). Lower-confidence scores are tagged **Review suggested** on the submission review screen; `0` disables the tag.
+The `.env` holds each AI provider's connection settings. **Which provider grades paragraph answers (or none) is chosen by a superadmin in System Tools → AI** and stored in the database. A provider whose required settings are missing is shown there as unavailable, with the missing variables listed.
+
+| Provider | Required | Optional |
+|---|---|---|
+| Google Gemini Decision (decision model) | `GEMINI_API_KEY` | `GEMINI_DECISION_MODEL` (default `gemini-decision-2`), `GEMINI_DECISION_MIN_CONFIDENCE` (default `0.6`) |
+| TypeSafe Jev (decision model) | `JEV_API_KEY` | `JEV_MODEL` (default `jev-latest`), `JEV_MIN_CONFIDENCE` (default `0.6`) |
+| Google Gemini (LLM) | `GEMINI_API_KEY`, `GEMINI_MODEL` | — |
+| Ollama (self-hosted LLM) | `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | — |
+
+  * `GEMINI_API_KEY`: Gemini Developer API (Google AI Studio) key, shared by both Google providers. Use a paid-tier key for real member answers. Gemini Decision calls `https://generativelanguage.googleapis.com/v1beta/decisions`.
+  * `JEV_API_KEY`: requests go only to `https://api.typesafe.ai`.
+  * `*_MIN_CONFIDENCE`: decision-model confidence threshold, 0–1. Lower-confidence scores are tagged **Review suggested** on the submission review screen; `0` disables the tag.
+  * **Legacy:** `ENABLE_AI_EVALUATION`, `AI_PROVIDER` (`gemini-decision`, `jev`, `gemini` or `ollama`) and `AI_MODEL` only set the initial provider until one is saved in System Tools → AI, so existing installs keep grading after an upgrade. After saving a provider in the page, remove all three. `AI_MODEL` only applies to the legacy provider (`AI_PROVIDER`, or `gemini` while `ENABLE_AI_EVALUATION=true`); a leftover `AI_MODEL` on its own is ignored. A missing provider setting no longer stops the server: it logs a warning and AI evaluation stays off.
+
+  **About the decision models (Gemini Decision, Jev):** Gemini Decision and Jev are structured scoring models. They work the same way in OpReady. Jev is described below.
 
   **About Jev:** Jev is a structured scoring model. It rates each answer against a fixed five-level scale (incorrect → fully correct against the reference answer); the result is scaled to the question's points and rounded to the nearest half point. It doesn't generate free text, so the justification admins see is the closest scale level plus a confidence percentage. It is much faster and cheaper than an LLM, and member answers cannot steer its output through instructions embedded in the answer.
 
@@ -442,7 +451,7 @@ The application includes a self-contained form system designed to replace extern
 
 5.  **Form Validation:** \* Administrators can "Test the Form" in Demo Mode directly from the management table to verify layout and variables before final approval.
 
-6.  **Scoring Simulator:** Use the **Test** button to simulate submissions and verify point weighting. When `ENABLE_AI_EVALUATION=true`, paragraph questions with a reference answer can also be answered and are graded by the configured AI provider via `POST /api/forms/test-score`, using the same scoring as a live submission (shares the 10/min AI test rate limit).
+6.  **Scoring Simulator:** Use the **Test** button to simulate submissions and verify point weighting. When an AI provider is active (System Tools → AI), paragraph questions with a reference answer can also be answered and are graded by that provider via `POST /api/forms/test-score`, using the same scoring as a live submission (shares the 10/min AI test rate limit).
 
 7.  **Auto-Grading:** Upon submission, the system calculates the score. If the member passes, it is marked `Accepted`. If they fail but have tries left, it resets to `Sent` for a retry.
 
@@ -1327,7 +1336,8 @@ The WhatsApp service includes built-in fault tolerance:
 │   │   │   └── grid-parser.js      # Report grid → member × skill records + due-date rules
 │   │   ├── rest-api.plugin.js      # Stub — future REST API data source
 │   │   └── name-parser.js          # Parses OI "RANK Last, I" and full "First Last" names
-│   ├── ai-service.js           # AI text-answer grading (Gemini, local Ollama, or TypeSafe Jev)
+│   ├── ai-service.js           # AI text-answer grading (Gemini Decision, TypeSafe Jev, Gemini LLM, local Ollama)
+│   ├── ai-settings.js          # AI provider catalog (.env) + active provider chosen in System Tools → AI
 │   ├── ams-duty.js             # Brigade duty-time schedule for AMS reports (pure)
 │   ├── ams-parser.js           # FENZ AMS availability CSV parser (pure)
 │   ├── ams-report-service.js   # AMS reports: availability, crew cover, turnouts
@@ -1416,7 +1426,7 @@ The WhatsApp service includes built-in fault tolerance:
   * **WhatsApp Integration:** whatsapp-web.js
   * **Email:** Nodemailer
   * **HTML Scraping:** Cheerio
-  * **AI Evaluation:** Google Generative AI (Gemini)
+  * **AI Evaluation:** Google Gemini Decisions API, TypeSafe Jev, Google Generative AI (Gemini), Ollama
   * **API Documentation:** Swagger UI Express
   * **Security:** Helmet
   * **Logging:** Winston

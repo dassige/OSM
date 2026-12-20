@@ -38,6 +38,25 @@
         .st-tab-panel { display: none; }
         .st-tab-panel.active { display: block; }
 
+        /* ── AI answer evaluation: provider picker ── */
+        .ai-provider-list { display: flex; flex-direction: column; gap: 10px; }
+        .ai-provider {
+            display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin: 0;
+            border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-body);
+            cursor: pointer; font-weight: normal;
+        }
+        .ai-provider.selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+        .ai-provider.unavailable { opacity: 0.6; cursor: not-allowed; }
+        .ai-provider input[type="radio"] { margin-top: 3px; width: 18px; height: 18px; flex-shrink: 0; }
+        .ai-provider-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 600; color: var(--text-main); }
+        .ai-provider-desc { font-size: 0.88em; color: var(--text-muted); margin-top: 4px; }
+        .ai-provider-model { font-size: 0.85em; margin-top: 4px; color: var(--text-main); }
+        .ai-provider-missing { font-size: 0.85em; color: var(--danger); margin-top: 6px; }
+        .ai-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 0.75em; font-weight: 700; color: #fff; white-space: nowrap; }
+        .ai-badge-active { background: var(--success); }
+        .ai-badge-kind { background: var(--info); }
+        .ai-badge-off { background: var(--text-muted); }
+
         /* ── AI Test button: fixed width on desktop, full-width on mobile ── */
         #btnRunAiTest { min-width: 280px; }
 
@@ -216,10 +235,24 @@
         ══════════════════════════════════════════════════════════════ -->
         <div class="st-tab-panel" id="st-tab-ai">
 
+            <div class="system-card" id="aiProviderCard">
+                <h2>AI Answer Evaluation</h2>
+                <p>Choose the AI that grades members' written (paragraph) answers on skill verification forms.
+                    Each provider's connection settings (API key, server address, model) are set by the system
+                    administrator in the server configuration — a provider without them cannot be selected.</p>
+                <div id="aiProviderNotice" class="status-msg status-error" style="display:none;"></div>
+                <div id="aiProviderList" class="ai-provider-list" role="radiogroup" aria-label="AI provider">Loading…</div>
+                <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+                    <button id="btnSaveAiProvider" class="btn-success" onclick="saveAiProvider()" disabled
+                        title="Use the selected AI provider to grade paragraph answers">Save</button>
+                </div>
+            </div>
+
             <div class="system-card">
                 <h2>AI Evaluator Test Lab</h2>
-                <p style="margin-bottom: 20px; font-style: italic;">Ad-hoc testing for AI grading logic. Fields auto-save to
-                    your user profile.</p>
+                <p style="margin-bottom: 20px; font-style: italic;">Ad-hoc testing for AI grading logic with any configured
+                    provider — it does not change the provider used for grading. Leave Model Name empty to use the
+                    server's model. Fields auto-save to your user profile.</p>
 
                 <div
                     style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; background: var(--bg-hover); padding: 20px; border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 25px;">
@@ -227,9 +260,10 @@
                         <label>AI Provider</label>
                         <select id="testAiProvider" class="save-pref" data-key="ai_test_provider" style="width:100%;"
                             title="Select the AI provider to use for evaluation">
-                            <option value="gemini">Google Gemini</option>
-                            <option value="ollama">Ollama (Local)</option>
+                            <option value="gemini-decision">Google Gemini Decision</option>
                             <option value="jev">TypeSafe Jev</option>
+                            <option value="gemini">Google Gemini (LLM)</option>
+                            <option value="ollama">Ollama (Local)</option>
                         </select>
                     </div>
 
@@ -237,8 +271,8 @@
                         <label>Model Name</label>
                         <div id="modelInputContainer">
                             <input type="text" id="testAiModel" class="save-pref" data-key="ai_test_model"
-                                placeholder="e.g. gemini-1.5-pro" style="width:100%;"
-                                title="AI model name to use for evaluation, e.g. gemini-1.5-pro">
+                                placeholder="Server default" style="width:100%;"
+                                title="AI model name to test; leave empty to use the server's model">
                             <select id="testOllamaModelSelect" class="save-pref" data-key="ai_test_model_ollama"
                                 style="width:100%; display:none;"
                                 title="Select a locally available Ollama model">
@@ -577,9 +611,125 @@
             });
         });
 
-        // ── AI Lab ──────────────────────────────────────────────────────────────
+        // ── AI answer evaluation: active provider ──────────────────────────────
         let currentAiPrefs = {};
         let isDemo = false;
+        let aiSettingsState = null;
+
+        function stEsc(s) {
+            return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        const AI_OFF_OPTION = {
+            id: 'none', label: 'Off', kind: null, model: null, configured: true, missing: [],
+            description: 'Paragraph answers are not graded automatically — an admin scores them when reviewing the submission.',
+        };
+
+        async function loadAiSettings() {
+            const list = document.getElementById('aiProviderList');
+            try {
+                const res = await fetch('/api/system/ai-settings');
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to load the AI settings');
+                aiSettingsState = data;
+                renderAiProviders();
+                syncTestLabProviders();
+            } catch (e) {
+                list.textContent = 'Could not load the AI settings.';
+                showToast('Could not load the AI settings: ' + e.message, 'error');
+            }
+        }
+
+        function renderAiProviders() {
+            const { providers, activeProvider, selectedProvider } = aiSettingsState;
+            const list = document.getElementById('aiProviderList');
+            const options = [AI_OFF_OPTION, ...providers];
+
+            list.innerHTML = options.map(p => {
+                const active = p.id === activeProvider;
+                const badges = [
+                    active ? '<span class="ai-badge ai-badge-active">Active</span>' : '',
+                    p.kind ? `<span class="ai-badge ai-badge-kind">${p.kind === 'decision' ? 'Decision model' : 'Language model'}</span>` : '',
+                    p.configured ? '' : '<span class="ai-badge ai-badge-off">Not available</span>',
+                ].join(' ');
+                const tooltip = !p.configured
+                    ? 'Not available — must be enabled by the system administrator'
+                    : (p.id === 'none' ? 'Turn off automatic grading of paragraph answers' : `Grade paragraph answers with ${p.label}`);
+                const missing = p.missing.map(m => `<code>${stEsc(m)}</code>`).join(', ');
+                return `
+                    <label class="ai-provider ${p.configured ? '' : 'unavailable'} ${active ? 'selected' : ''}" title="${stEsc(tooltip)}">
+                        <input type="radio" name="aiProvider" value="${stEsc(p.id)}" ${active ? 'checked' : ''}
+                            ${p.configured && !isDemo ? '' : 'disabled'} title="${stEsc(tooltip)}">
+                        <div>
+                            <div class="ai-provider-head">${stEsc(p.label)} ${badges}</div>
+                            <div class="ai-provider-desc">${stEsc(p.description)}</div>
+                            ${p.model ? `<div class="ai-provider-model">Model: <code>${stEsc(p.model)}</code></div>` : ''}
+                            ${p.configured ? '' : `<div class="ai-provider-missing">Must be enabled by the system administrator — missing server setting${p.missing.length > 1 ? 's' : ''}: ${missing}.</div>`}
+                        </div>
+                    </label>`;
+            }).join('');
+
+            // The chosen provider lost its settings: grading is off until it is fixed or changed.
+            const notice = document.getElementById('aiProviderNotice');
+            const lost = selectedProvider !== 'none' && selectedProvider !== activeProvider
+                ? options.find(p => p.id === selectedProvider) : null;
+            notice.style.display = lost ? 'block' : 'none';
+            if (lost) {
+                notice.textContent = `${lost.label} was chosen but is no longer configured on the server, so AI evaluation is off. ` +
+                    'Ask the system administrator to restore its settings, or choose another provider.';
+            }
+
+            const saveBtn = document.getElementById('btnSaveAiProvider');
+            saveBtn.disabled = true;
+            if (isDemo) saveBtn.title = 'Disabled in demo mode';
+            list.querySelectorAll('input[name="aiProvider"]').forEach(radio => {
+                radio.addEventListener('change', () => {
+                    list.querySelectorAll('.ai-provider').forEach(l => l.classList.toggle('selected', l.contains(radio)));
+                    saveBtn.disabled = isDemo || radio.value === aiSettingsState.activeProvider;
+                });
+            });
+        }
+
+        async function saveAiProvider() {
+            if (isDemo) { showToast('Disabled in demo mode.', 'warning'); return; }
+            const radio = document.querySelector('input[name="aiProvider"]:checked');
+            if (!radio) return;
+            const provider = radio.value;
+            const label = ([AI_OFF_OPTION, ...aiSettingsState.providers].find(p => p.id === provider) || {}).label || provider;
+            const message = provider === 'none'
+                ? 'Paragraph answers submitted from now on will <strong>not</strong> be graded automatically — an admin will need to score them.'
+                : `Paragraph answers submitted from now on will be graded by <strong>${stEsc(label)}</strong>.`;
+            if (!(await confirmAction('Change AI Provider', message))) return;
+
+            try {
+                const res = await fetch('/api/system/ai-settings', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ provider }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Save failed');
+                showToast(provider === 'none' ? 'AI evaluation turned off' : `AI evaluation now uses ${label}`, 'success');
+                await loadAiSettings();
+            } catch (e) {
+                showToast('Could not change the AI provider: ' + e.message, 'error');
+            }
+        }
+
+        // Test Lab: providers without server settings can't be tested (Ollama can, with a test URL).
+        function syncTestLabProviders() {
+            const select = document.getElementById('testAiProvider');
+            Array.from(select.options).forEach(opt => {
+                const p = aiSettingsState.providers.find(x => x.id === opt.value);
+                if (!p) return;
+                const unavailable = !p.configured && p.id !== 'ollama' && p.missing.some(m => !m.endsWith('_MODEL'));
+                opt.disabled = unavailable;
+                opt.textContent = p.label + (unavailable ? ' — not configured' : '');
+            });
+            toggleOllamaField(select.value);
+        }
+
+        // ── AI Lab ──────────────────────────────────────────────────────────────
 
         async function initAiLab() {
             const inputs = document.querySelectorAll('.save-pref');
@@ -630,10 +780,11 @@
                 ollamaSelect.style.display = 'none';
             }
 
-            geminiInput.placeholder = (provider === 'jev') ? 'e.g. jev-latest' : 'e.g. gemini-1.5-pro';
-            geminiInput.title = (provider === 'jev')
-                ? 'Jev model name, e.g. jev-latest'
-                : 'AI model name to use for evaluation, e.g. gemini-1.5-pro';
+            const serverModel = aiSettingsState?.providers.find(p => p.id === provider)?.model;
+            geminiInput.placeholder = serverModel ? `Server default: ${serverModel}` : 'Enter a model name';
+            geminiInput.title = serverModel
+                ? `AI model name to test; leave empty to use the server's model (${serverModel})`
+                : 'AI model name to test (no model is set on the server for this provider)';
         }
 
         async function refreshOllamaModels() {
@@ -688,7 +839,8 @@
                     document.getElementById('demoBanner').style.display = 'block';
                     isDemo = true;
                 }
-            });
+            })
+            .finally(loadAiSettings);
 
         fetch('/api/user-session')
             .then(r => r.json())
@@ -824,14 +976,15 @@
                 : document.getElementById('testAiModel').value;
             const maxPoints = document.getElementById('testMaxPoints').value;
 
-            if (!model) {
+            const serverModel = aiSettingsState?.providers.find(p => p.id === provider)?.model;
+            if (!model && !serverModel) {
                 if (window.showToast) showToast("Please select or enter a model", "warning");
                 return;
             }
 
             log.style.display = 'block';
             log.innerHTML = `> [${new Date().toLocaleTimeString()}] Initializing Evaluation Sequence...<br>`;
-            log.innerHTML += `> CONFIG: [Provider: ${provider.toUpperCase()}] [Model: ${model}] [Max Points: ${maxPoints}]<br>`;
+            log.innerHTML += `> CONFIG: [Provider: ${provider.toUpperCase()}] [Model: ${stEsc(model || serverModel)}] [Max Points: ${stEsc(maxPoints)}]<br>`;
             log.innerHTML += `<hr style="border-color:#333; margin: 10px 0; border-style: dashed;">`;
 
             btn.disabled = true;
@@ -846,9 +999,7 @@
                     enabled: true,
                     provider: provider,
                     model: model,
-                    ollamaUrl: document.getElementById('testOllamaUrl').value,
-                    geminiKey: "USE_SERVER_DEFAULT",
-                    jevKey: "USE_SERVER_DEFAULT"
+                    ollamaUrl: document.getElementById('testOllamaUrl').value
                 }
             };
 

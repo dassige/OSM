@@ -391,11 +391,18 @@ const helpContent = {
                 <li><strong>Find Documents with Missing Files</strong> — scans every document record and checks whether its physical file is present in the configured storage backend. Useful after a database-only restore or a storage migration. The scan is read-only — no records are modified. Missing documents are listed in a table with an edit button to upload a replacement file.</li>
             </ul>
 
-            <h3>AI tab</h3>
-            <p>Ad-hoc sandbox for testing the AI grading logic against custom question/answer pairs before enabling it for live forms. Settings auto-save to your user profile.</p>
+            <h3>AI tab — AI Answer Evaluation</h3>
             <ul>
-                <li>Select the AI provider (Google Gemini, local Ollama, or TypeSafe Jev) and model. For Jev use the model name <code>jev-latest</code>.</li>
-                <li>Jev also reports a <strong>confidence</strong> percentage; results below the server's threshold are marked for manual review.</li>
+                <li>Choose which AI grades members' paragraph answers: <strong>Google Gemini Decision</strong>, <strong>TypeSafe Jev</strong>, <strong>Google Gemini (LLM)</strong>, <strong>Ollama</strong>, or <strong>Off</strong>. Select one and click <strong>Save</strong>; it applies to answers submitted from then on.</li>
+                <li><strong>Decision models</strong> (Gemini Decision, Jev) rate answers on a fixed five-level scale and report a confidence; low-confidence scores are marked <strong>Review suggested</strong>. <strong>Language models</strong> write a short justification instead.</li>
+                <li>A greyed-out provider is missing its server settings (API key, address or model). It must be enabled by the system administrator; the card lists the missing settings.</li>
+                <li>If the chosen provider loses its settings, a red notice appears and AI grading is off until it is fixed or another provider is chosen.</li>
+            </ul>
+            <h3>AI tab — Test Lab</h3>
+            <p>Ad-hoc sandbox for testing the AI grading logic against custom question/answer pairs. It does not change the provider used for grading. Settings auto-save to your user profile.</p>
+            <ul>
+                <li>Select a configured provider. Leave the model empty to use the server's model, or type another one to compare.</li>
+                <li>Decision models also report a <strong>confidence</strong> percentage; results below the server's threshold are marked for manual review.</li>
                 <li>Enter a question, rubric (reference text), and a candidate answer.</li>
                 <li>Click <strong>Execute Evaluation Test</strong> to see the score, justification, and raw provider response in the terminal log.</li>
                 <li><strong>Rate limit:</strong> AI test evaluations are limited to <strong>10 per minute</strong> per IP to control AI provider costs. If you hit this limit, wait 60 seconds before retrying.</li>

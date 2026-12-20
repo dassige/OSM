@@ -1,4 +1,5 @@
 const logger = require("./logger");
+const aiSettings = require("./ai-settings");
 
 const DEFAULT_BU_ID = "87FF646A-FCBC-49A1-9BAC-XXXXXXXXX";
 
@@ -20,27 +21,24 @@ function validateEnv(config) {
   if (config.proxyMode === "fixed" && !process.env.PROXY_URL)
     errors.push("PROXY_URL is required when PROXY_MODE=fixed");
 
-  // --- Fatal: Gemini key required when AI is enabled with Gemini provider ---
-  if (
-    config.aiConfig.enabled &&
-    config.aiConfig.provider === "gemini" &&
-    !config.aiConfig.geminiKey
-  )
-    errors.push(
-      "GEMINI_API_KEY is required when ENABLE_AI_EVALUATION=true and AI_PROVIDER=gemini"
-    );
-
-  // --- Fatal: Jev key required when AI is enabled with Jev provider ---
-  if (config.aiConfig.enabled && config.aiConfig.provider === "jev") {
-    if (!config.aiConfig.jevKey)
-      errors.push(
-        "JEV_API_KEY is required when ENABLE_AI_EVALUATION=true and AI_PROVIDER=jev"
-      );
-    if (!String(config.aiConfig.model).startsWith("jev"))
+  // --- AI evaluation: never fatal. The active provider is chosen in System Tools → AI;
+  //     a provider missing its settings is shown there as unavailable. Warn when the
+  //     legacy ENABLE_AI_EVALUATION / AI_PROVIDER initial choice cannot work.
+  const ai = config.aiConfig || {};
+  const initialAi = ai.initialProvider;
+  if (initialAi && initialAi !== "none") {
+    const entry = aiSettings.getProviderCatalog(ai).find((p) => p.id === initialAi);
+    if (!entry)
+      warnings.push(`AI_PROVIDER=${initialAi} is not a known AI provider — AI evaluation stays off until one is chosen in System Tools → AI.`);
+    else if (!entry.configured)
       warnings.push(
-        `AI_MODEL=${config.aiConfig.model} does not look like a Jev model — use jev-latest (or unset AI_MODEL) when AI_PROVIDER=jev.`
+        `AI_PROVIDER=${initialAi} is missing ${entry.missing.join(", ")} — AI evaluation stays off until it is set or another provider is chosen in System Tools → AI.`
       );
   }
+  if (ai.jevKey && ai.jevModel && !String(ai.jevModel).startsWith("jev"))
+    warnings.push(
+      `JEV_MODEL=${ai.jevModel} does not look like a Jev model — use jev-latest (or leave JEV_MODEL unset).`
+    );
 
   // --- SESSION_SECRET: fatal in production, warning in demo ---
   if (!process.env.SESSION_SECRET) {

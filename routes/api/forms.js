@@ -9,6 +9,7 @@ const db = require("../../services/db");
 const config = require("../../config");
 const formsService = require("../../services/forms-service");
 const formSchemaDoc = require("../../services/form-schema-doc");
+const aiSettings = require("../../services/ai-settings");
 const { hasRole } = require("../../middleware/auth");
 const { validateForm, validateBulkData } = require("../../middleware/validation");
 const { aiTestLimiter } = require("../../middleware/rate-limiter");
@@ -35,13 +36,14 @@ router.post("/test-score", hasRole("admin"), aiTestLimiter, async (req, res) => 
     if (!answers || typeof answers !== "object" || Array.isArray(answers))
       return res.status(400).json({ error: "answers must be an object keyed by question id." });
 
-    const aiEnabled = config.aiConfig.enabled;
+    const provider = await aiSettings.getActiveProviderId();
+    const aiEnabled = provider !== aiSettings.NONE;
     const { achieved, maximum, feedback } = await formsService.calculateFormScore(structure, answers, !aiEnabled);
 
     logger.info("[Forms] Scoring simulation run", {
       questions: structure.length,
       aiEvaluated: aiEnabled ? Object.keys(feedback).length : 0,
-      provider: aiEnabled ? config.aiConfig.provider : null,
+      provider: aiEnabled ? provider : null,
       user: (req.apiKeyUser || req.session?.user)?.name || "Unknown",
     });
     res.json({ achieved, maximum, feedback, aiEnabled });

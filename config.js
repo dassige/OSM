@@ -153,18 +153,41 @@ const cookieSecure = process.env.COOKIE_SECURE !== 'false';
 // a separate domain. Leave unset for the typical same-origin deployment.
 const corsOrigin = process.env.CORS_ORIGIN || null;
 
-const aiProvider = process.env.AI_PROVIDER || "gemini";
-const jevMinConfidence = parseFloat(process.env.JEV_MIN_CONFIDENCE);
+// AI answer evaluation. The .env holds each provider's connection settings (keys, URL,
+// model); which provider is active is chosen by a superadmin in System Tools → AI and
+// stored in the database (services/ai-settings.js). Providers missing a required
+// setting are shown there as unavailable.
+// Legacy: ENABLE_AI_EVALUATION + AI_PROVIDER (+ AI_MODEL) only set the initial active
+// provider until one is chosen in the page, so existing installs keep working on upgrade.
+// The legacy provider is AI_PROVIDER, or "gemini" (the old default) while
+// ENABLE_AI_EVALUATION=true; with neither set there is none, and a leftover AI_MODEL
+// is ignored instead of becoming the Gemini model.
+const legacyAiProvider =
+  process.env.AI_PROVIDER || (process.env.ENABLE_AI_EVALUATION === "true" ? "gemini" : null);
+const legacyAiModelFor = (provider) =>
+  legacyAiProvider === provider ? process.env.AI_MODEL : undefined;
+// .example.env placeholders such as "your_gemini_api_key_here" count as not set.
+const aiSecret = (value) => (value && !/^your_.*_here$/i.test(value) ? value : undefined);
+const confidenceOr = (value, fallback) => {
+  const n = parseFloat(value);
+  return Number.isFinite(n) ? n : fallback;
+};
 
 const aiConfig = {
-  enabled: process.env.ENABLE_AI_EVALUATION === "true",
-  provider: aiProvider,
-  model: process.env.AI_MODEL || (aiProvider === "jev" ? "jev-latest" : "gemini-1.5-pro"),
-  geminiKey: process.env.GEMINI_API_KEY,
+  initialProvider: process.env.ENABLE_AI_EVALUATION === "true" ? legacyAiProvider : "none",
+  geminiKey: aiSecret(process.env.GEMINI_API_KEY),
+  geminiModel: process.env.GEMINI_MODEL || legacyAiModelFor("gemini"),
+  geminiDecisionModel:
+    process.env.GEMINI_DECISION_MODEL || legacyAiModelFor("gemini-decision") || "gemini-decision-2",
+  // Decision-model scores below this confidence (0–1) are flagged "manual review suggested"
+  geminiDecisionMinConfidence: confidenceOr(process.env.GEMINI_DECISION_MIN_CONFIDENCE, 0.6),
   ollamaUrl: process.env.OLLAMA_BASE_URL || "http://localhost:11434",
-  jevKey: process.env.JEV_API_KEY,
-  // Jev scores below this confidence (0–1) are flagged "manual review suggested"
-  jevMinConfidence: Number.isFinite(jevMinConfidence) ? jevMinConfidence : 0.6,
+  // Ollama counts as configured only when its URL is set explicitly (or it was the legacy provider)
+  ollamaConfigured: !!process.env.OLLAMA_BASE_URL || process.env.AI_PROVIDER === "ollama",
+  ollamaModel: process.env.OLLAMA_MODEL || legacyAiModelFor("ollama"),
+  jevKey: aiSecret(process.env.JEV_API_KEY),
+  jevModel: process.env.JEV_MODEL || legacyAiModelFor("jev") || "jev-latest",
+  jevMinConfidence: confidenceOr(process.env.JEV_MIN_CONFIDENCE, 0.6),
 };
 
 // External Knowledge Base — an admin chat assistant that forwards questions to any

@@ -4,8 +4,8 @@ jest.mock('../services/db', () => ({
 jest.mock('../services/ai-service', () => ({
     evaluateTextAnswer: jest.fn()
 }));
-jest.mock('../config', () => ({
-    aiConfig: { enabled: false }
+jest.mock('../services/ai-settings', () => ({
+    getActiveAiConfig: jest.fn().mockResolvedValue({ enabled: false, provider: 'none' }),
 }));
 
 const { calculateFormScore } = require('../services/forms-service');
@@ -88,15 +88,30 @@ describe('calculateFormScore', () => {
         });
 
         describe('with AI enabled', () => {
-            const config = require('../config');
+            const aiSettings = require('../services/ai-settings');
             const aiService = require('../services/ai-service');
+            const ACTIVE = { enabled: true, provider: 'gemini-decision', model: 'gemini-decision-2' };
             const structure = [{
                 id: 'q1', type: 'text_multi', points: '3',
                 correctAnswer: 'Expected answer', description: 'Explain this'
             }];
 
-            beforeEach(() => { config.aiConfig.enabled = true; });
-            afterEach(() => { config.aiConfig.enabled = false; });
+            beforeEach(() => { aiSettings.getActiveAiConfig.mockResolvedValue(ACTIVE); });
+            afterEach(() => { aiSettings.getActiveAiConfig.mockResolvedValue({ enabled: false, provider: 'none' }); });
+
+            it('grades with the active provider and reports which one was used', async () => {
+                aiService.evaluateTextAnswer.mockResolvedValueOnce({ result: { score: 3, justification: 'Correct' } });
+                const result = await calculateFormScore(structure, { q1: 'my answer' }, false);
+                expect(aiService.evaluateTextAnswer).toHaveBeenLastCalledWith('Explain this', 'Expected answer', 'my answer', 3, ACTIVE);
+                expect(result.aiProvider).toBe('gemini-decision');
+            });
+
+            it('does not grade with AI when skipAi is set', async () => {
+                aiService.evaluateTextAnswer.mockClear();
+                const result = await calculateFormScore(structure, { q1: 'my answer' }, true);
+                expect(aiService.evaluateTextAnswer).not.toHaveBeenCalled();
+                expect(result.aiProvider).toBeNull();
+            });
 
             it('passes the review-suggested flag through to the stored feedback', async () => {
                 aiService.evaluateTextAnswer.mockResolvedValueOnce({

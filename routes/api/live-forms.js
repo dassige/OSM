@@ -258,7 +258,7 @@ router.post("/submit/:code", publicSubmitLimiter, async (req, res) => {
     }
 
     await formsService.submitLiveForm(req.params.code, req.body);
-    const { achieved, maximum, feedback } = await formsService.calculateFormScore(form.structure, req.body);
+    const { achieved, maximum, feedback, aiProvider } = await formsService.calculateFormScore(form.structure, req.body);
 
     const threshold = parseFloat(form.min_score);
     let isPass = false;
@@ -278,7 +278,8 @@ router.post("/submit/:code", publicSubmitLimiter, async (req, res) => {
       score: achieved,
       maxScore: maximum,
       outcome: isPass ? "Passed" : currentTry < maxAllowed ? "Retry" : "Failed",
-      aiUsed: config.aiConfig.enabled,
+      aiUsed: !!aiProvider,
+      ...(aiProvider && { aiProvider }),
     });
 
     if (isPass) {

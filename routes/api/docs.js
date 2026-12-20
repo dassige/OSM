@@ -1828,7 +1828,7 @@ const spec = {
             post: {
                 tags: ['Forms'],
                 summary: 'Scoring simulator — score sample answers against a form structure (admin)',
-                description: 'Scores sample answers against a (possibly unsaved) form structure using the same logic as a live submission. When ENABLE_AI_EVALUATION is true, paragraph (`text_multi`) answers with a reference answer are graded by the configured AI provider. Nothing is stored. Shares the AI test rate limit (10 requests per minute).',
+                description: 'Scores sample answers against a (possibly unsaved) form structure using the same logic as a live submission. When an AI provider is active (chosen in System Tools → AI, see GET /api/system/ai-settings), paragraph (`text_multi`) answers with a reference answer are graded by it. Nothing is stored. Shares the AI test rate limit (10 requests per minute).',
                 requestBody: {
                     required: true,
                     content: {
@@ -2729,11 +2729,72 @@ const spec = {
                 }
             }
         },
+        '/api/system/ai-settings': {
+            get: {
+                tags: ['System'],
+                summary: 'AI answer evaluation — active provider and provider list (superadmin)',
+                description: 'Lists the AI providers that can grade paragraph answers, each with the model from the server configuration and whether it is configured. `activeProvider` is the provider grading uses (`none` = off). `selectedProvider` is the one chosen in System Tools → AI (or the legacy ENABLE_AI_EVALUATION / AI_PROVIDER default); when it differs from `activeProvider` the chosen provider has lost a required server setting. API keys are never returned.',
+                responses: {
+                    200: {
+                        description: 'AI settings',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        activeProvider:   { type: 'string', enum: ['none', 'gemini-decision', 'jev', 'gemini', 'ollama'] },
+                                        selectedProvider: { type: 'string', enum: ['none', 'gemini-decision', 'jev', 'gemini', 'ollama'] },
+                                        providers:        { type: 'array', items: {
+                                                type: 'object',
+                                                properties: {
+                                                    id:          { type: 'string', enum: ['gemini-decision', 'jev', 'gemini', 'ollama'] },
+                                                    label:       { type: 'string' },
+                                                    kind:        { type: 'string', enum: ['decision', 'llm'] },
+                                                    description: { type: 'string' },
+                                                    model:       { type: 'string', nullable: true, description: 'Model set in the server configuration' },
+                                                    configured:  { type: 'boolean', description: 'false when a required server setting is missing — the provider cannot be selected' },
+                                                    missing:     { type: 'array', items: { type: 'string' }, description: 'Server (.env) settings the system administrator must add, e.g. GEMINI_API_KEY' }
+                                                }
+                                            } }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    403: { description: 'Superadmin role required' }
+                }
+            },
+            put: {
+                tags: ['System'],
+                summary: 'Choose the AI provider used to grade paragraph answers (superadmin)',
+                description: 'Sets the active AI provider, or `none` to turn AI evaluation off. Only providers whose server settings are configured can be chosen. Logged to the event log (System → AI Provider Changed). Disabled in demo mode.',
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                required: ['provider'],
+                                properties: { provider: { type: 'string', enum: ['none', 'gemini-decision', 'jev', 'gemini', 'ollama'] } }
+                            }
+                        }
+                    }
+                },
+                responses: {
+                    200: {
+                        description: 'Saved',
+                        content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, activeProvider: { type: 'string' } } } } }
+                    },
+                    400: { description: 'Missing, unknown or unconfigured provider' },
+                    403: { description: 'Superadmin role required, or demo mode' }
+                }
+            }
+        },
         '/api/system/ai-test': {
             post: {
                 tags: ['System'],
                 summary: 'Run a one-off AI evaluation test (superadmin)',
-                description: 'Submits a question/rubric/answer triple to the configured AI provider and returns the score and justification. Used to verify AI scoring configuration before enabling it for live forms. With provider `jev` (TypeSafe AI) the score is rounded to the nearest half point, the justification names the closest rubric level, and `confidence` / `reviewSuggested` are also returned. Rate-limited to 10 requests per minute.',
+                description: 'Submits a question/rubric/answer triple to an AI provider and returns the score and justification, without changing the provider used for grading. API keys always come from the server configuration; a provider whose key (or Ollama URL) is not configured is refused with 400, unless an Ollama test URL is given. The model defaults to the server\'s model for that provider. With the decision models `gemini-decision` (Google Gemini Decision) and `jev` (TypeSafe AI) the score is rounded to the nearest half point, the justification names the closest rubric level, and `confidence` / `reviewSuggested` are also returned. Rate-limited to 10 requests per minute.',
                 requestBody: {
                     required: true,
                     content: {
@@ -2750,11 +2811,9 @@ const spec = {
                                         type: 'object',
                                         description: 'AI provider settings to use for this test',
                                         properties: {
-                                            provider:  { type: 'string', enum: ['gemini', 'ollama', 'jev'] },
-                                            geminiKey: { type: 'string', description: 'Pass "USE_SERVER_DEFAULT" to use the server key' },
-                                            jevKey:    { type: 'string', description: 'TypeSafe Jev API key. Pass "USE_SERVER_DEFAULT" to use the server key' },
-                                            ollamaUrl: { type: 'string' },
-                                            model:     { type: 'string', description: 'e.g. gemini-1.5-pro, qwen3:1.7b, jev-latest' }
+                                            provider:  { type: 'string', enum: ['gemini-decision', 'jev', 'gemini', 'ollama'] },
+                                            ollamaUrl: { type: 'string', description: 'Ollama only — test URL replacing the server one (private and loopback addresses are refused)' },
+                                            model:     { type: 'string', description: 'Optional — defaults to the server model for the provider, e.g. gemini-decision-2, jev-latest, qwen3:1.7b' }
                                         }
                                     }
                                 }
@@ -2776,8 +2835,8 @@ const spec = {
                                             properties: {
                                                 score:           { type: 'number' },
                                                 justification:   { type: 'string' },
-                                                confidence:      { type: 'number', description: 'Jev only — model certainty, 0–1' },
-                                                reviewSuggested: { type: 'boolean', description: 'Jev only — true when confidence is below JEV_MIN_CONFIDENCE' }
+                                                confidence:      { type: 'number', description: 'Decision models only — model certainty, 0–1' },
+                                                reviewSuggested: { type: 'boolean', description: 'Decision models only — true when confidence is below the provider threshold (JEV_MIN_CONFIDENCE / GEMINI_DECISION_MIN_CONFIDENCE)' }
                                             }
                                         },
                                         raw:      { type: 'string', description: 'Raw provider response' },
@@ -2787,7 +2846,7 @@ const spec = {
                             }
                         }
                     },
-                    400: { description: 'Invalid Ollama URL — when provider is ollama and ollamaUrl is a blocked/private address' },
+                    400: { description: 'Unknown provider, provider not configured on the server, no model set, or a blocked/private Ollama URL' },
                     429: { description: 'Rate limit exceeded — max 10 AI tests per minute' },
                     500: { description: 'AI provider error — message included in response body; stack trace is server-side only' }
                 }

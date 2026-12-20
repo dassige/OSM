@@ -1172,6 +1172,34 @@
               }
             }
           ]
+        },
+        {
+          "name": "Get AI Settings",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/system/ai-settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "system", "ai-settings"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Get AI Settings | Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Get AI Settings | Response time < 5s', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('Get AI Settings | Active provider and provider list', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property('activeProvider');",
+                  "  pm.expect(body.providers).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

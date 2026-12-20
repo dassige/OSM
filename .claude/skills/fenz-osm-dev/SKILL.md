@@ -170,7 +170,7 @@ The `OPTIONS` constant at the top of `scripts/setup-env.js` maps variable names 
 | `NODE_ENV` | `development`, `production` |
 | `LOG_LEVEL` | `info`, `error`, `warn`, `debug` |
 | `PROXY_MODE` | `none`, `fixed`, `dynamic` |
-| `AI_PROVIDER` | `gemini`, `ollama`, `jev` |
+| `AI_PROVIDER` | `gemini-decision`, `jev`, `gemini`, `ollama` (legacy — initial choice only; the active provider is chosen in System Tools → AI) |
 | `DEFAULT_MIN_SCORE_TYPE` | `percentage`, `number` |
 | `TRAINING_DAY_OF_WEEK` | `Monday` … `Sunday` |
 | `COOKIE_SECURE` | `false`, `true` |

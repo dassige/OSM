@@ -2,7 +2,7 @@
 const db = require("./db");
 const crypto = require("crypto");
 const aiService = require("./ai-service");
-const { aiConfig } = require("../config");
+const aiSettings = require("./ai-settings");
 const logger = require("./logger");
 const { sanitizeRichText, sanitizeQuestionStructure } = require("./html-sanitizer");
 
@@ -561,6 +561,9 @@ async function calculateFormScore(structure, submittedData, skipAi = false) {
   let totalAchieved = 0;
   let totalPossible = 0;
   const aiFeedback = {};
+  // The provider chosen in System Tools → AI, read once per scoring run.
+  const hasTextQuestions = structure.some((f) => f.type === "text_multi" && f.correctAnswer);
+  const ai = !skipAi && hasTextQuestions ? await aiSettings.getActiveAiConfig() : { enabled: false };
 
   for (const field of structure) {
     const weight = parseFloat(field.points) || 0;
@@ -594,13 +597,14 @@ async function calculateFormScore(structure, submittedData, skipAi = false) {
       });
       totalAchieved += Math.max(0, questionScore);
     } else if (field.type === "text_multi") {
-      if (!skipAi && aiConfig.enabled && field.correctAnswer) {
+      if (ai.enabled && field.correctAnswer) {
         try {
           const aiResponse = await aiService.evaluateTextAnswer(
             field.description,
             field.correctAnswer,
             submitted,
             weight,
+            ai,
           );
 
           const evalResult = aiResponse.result || {
@@ -628,6 +632,7 @@ aiFeedback[field.id] = { score: 0, reason: "Manual review required (or cached)."
     achieved: totalAchieved,
     maximum: totalPossible,
     feedback: aiFeedback,
+    aiProvider: ai.enabled ? ai.provider : null, // provider that graded paragraph answers, if any
   };
 }
 

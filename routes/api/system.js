@@ -14,6 +14,7 @@ const { validateSqlDump } = require("../../services/db/backup");
 const config = require("../../config");
 const kbStorage = require("../../services/knowledgebase-storage");
 const aiService = require("../../services/ai-service");
+const aiSettings = require("../../services/ai-settings");
 const whatsappService = require("../../services/whatsapp-service");
 const { hasRole } = require("../../middleware/auth");
 const { generateCsrfToken } = require("../../middleware/csrf");
@@ -144,22 +145,77 @@ router.get("/system/ollama-models", hasRole("superadmin"), async (req, res) => {
   }
 });
 
-router.post("/system/ai-test", hasRole("superadmin"), aiTestLimiter, async (req, res) => {
-  const { question, reference, answer, maxPoints, configOverride } = req.body;
+// ── AI answer evaluation: active provider ───────────────────────────────────
+// Connection settings (keys, URLs, models) live in the .env; the provider used for grading
+// is chosen here. Providers missing a required setting are listed with `missing`.
+router.get("/system/ai-settings", hasRole("superadmin"), async (req, res) => {
+  try {
+    const [selectedProvider, activeProvider] = await Promise.all([
+      aiSettings.getSelectedProviderId(),
+      aiSettings.getActiveProviderId(),
+    ]);
+    res.json({ activeProvider, selectedProvider, providers: aiSettings.getProviderCatalog() });
+  } catch (e) {
+    logger.error("[AI Settings] Read failed", { error: e.message });
+    res.status(500).json({ error: e.message });
+  }
+});
 
-  if (configOverride.provider === "ollama" && configOverride.ollamaUrl) {
-    try { assertSafeUrl(configOverride.ollamaUrl); } catch {
+router.put("/system/ai-settings", hasRole("superadmin"), async (req, res) => {
+  if (config.appMode === "demo") return res.status(403).json({ error: "Disabled in demo mode." });
+  const provider = req.body?.provider;
+  if (typeof provider !== "string" || !provider)
+    return res.status(400).json({ error: "provider is required." });
+  try {
+    const previousProvider = await aiSettings.getActiveProviderId();
+    await aiSettings.setActiveProvider(provider);
+    const actor = (req.apiKeyUser || req.session?.user)?.name || "Unknown";
+    const model = provider === aiSettings.NONE ? null : aiSettings.getProviderConfig(provider).model;
+    await db.logEvent(actor, "System", "AI Provider Changed", {
+      previousProvider,
+      newProvider: provider,
+      model,
+    });
+    logger.info("[AI Settings] Active provider changed", { previousProvider, newProvider: provider, model, changedBy: actor });
+    res.json({ success: true, activeProvider: provider });
+  } catch (e) {
+    if (e.status === 400) return res.status(400).json({ error: e.message });
+    logger.error("[AI Settings] Update failed", { error: e.message });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// AI Evaluator Test Lab — tries any configured provider without changing the active one.
+// API keys always come from the server; only the model (and an Ollama URL) can be overridden.
+router.post("/system/ai-test", hasRole("superadmin"), aiTestLimiter, async (req, res) => {
+  const { question, reference, answer, maxPoints } = req.body || {};
+  const requested = req.body?.configOverride || {};
+
+  const base = aiSettings.getProviderConfig(requested.provider);
+  if (!base) return res.status(400).json({ success: false, error: "Unknown AI provider." });
+
+  // Server settings this provider still lacks, apart from the model (the test can supply one).
+  const missing = aiSettings.getProviderCatalog()
+    .find((p) => p.id === requested.provider).missing
+    .filter((name) => !name.endsWith("_MODEL"));
+  if (requested.provider === "ollama" && requested.ollamaUrl) {
+    // A test Ollama URL replaces the server one — checked against SSRF.
+    try { assertSafeUrl(requested.ollamaUrl); } catch {
       return res.status(400).json({ success: false, error: "Invalid Ollama URL." });
     }
+  } else if (missing.length) {
+    return res.status(400).json({
+      success: false,
+      error: "This AI provider is not configured on the server. It must be enabled by the system administrator.",
+    });
   }
 
-  if (configOverride.provider === "gemini" && configOverride.geminiKey === "USE_SERVER_DEFAULT") {
-    configOverride.geminiKey = config.aiConfig.geminiKey;
-  }
-
-  if (configOverride.provider === "jev" && configOverride.jevKey === "USE_SERVER_DEFAULT") {
-    configOverride.jevKey = config.aiConfig.jevKey;
-  }
+  const configOverride = {
+    ...base,
+    model: requested.model || base.model,
+    ...(requested.provider === "ollama" && requested.ollamaUrl && { ollamaUrl: requested.ollamaUrl }),
+  };
+  if (!configOverride.model) return res.status(400).json({ success: false, error: "No model set for this provider." });
 
   try {
     const start = Date.now();

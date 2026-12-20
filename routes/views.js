@@ -4,6 +4,7 @@ const path    = require("path");
 const router  = express.Router();
 const config  = require("../config");
 const { RANKS } = require("../services/rank-config");
+const logger  = require("../services/logger");
 /**
  * Middleware to handle HTML page role checks.
  * Redirects unauthorized users to the dashboard instead of sending a JSON error.
@@ -23,9 +24,17 @@ const adminAndSuper = ["admin", "superadmin"];
 const allAuthenticated = ["simple", "admin", "superadmin"];
 
 
-router.get("/ui-config", (req, res) => {
+router.get("/ui-config", async (req, res) => {
   // Lazy require: the engine loads the extraction plugin, which only the running app needs.
   const plugin = require("../services/extraction-engine").getActivePlugin();
+  // AI answer evaluation is on when the provider chosen in System Tools → AI is usable.
+  let aiEnabled = false;
+  try {
+    const aiSettings = require("../services/ai-settings");
+    aiEnabled = (await aiSettings.getActiveProviderId()) !== aiSettings.NONE;
+  } catch (e) {
+    logger.warn("[UI Config] Could not read the AI provider setting", { error: e.message });
+  }
   res.json({
     ...config.ui,
     appMode: config.appMode,
@@ -34,7 +43,7 @@ router.get("/ui-config", (req, res) => {
     defaultMinScore: config.defaultMinScore,
     defaultMinScoreType: config.defaultMinScoreType,
     defaultMaxTries: config.defaultMaxTries,
-    aiEnabled: config.aiConfig.enabled,
+    aiEnabled,
     kbDefaultExpiryDays: config.kbDefaultExpiryDays || 365,
     ranks: RANKS,
     scheduledBackupSupported: config.scheduledBackupSupported,

@@ -22,6 +22,12 @@ jest.mock('../middleware/validation', () => ({
     validateBulkData: (req, res, next) => next(),
 }));
 
+// Active AI provider (System Tools → AI)
+jest.mock('../services/ai-settings', () => ({
+    NONE: 'none',
+    getActiveProviderId: jest.fn(),
+}));
+
 jest.mock('../services/form-schema-doc', () => ({
     getFormAuthoringSchema: jest.fn(),
 }));
@@ -36,11 +42,10 @@ jest.mock('../services/logger', () => ({
 
 jest.mock('../config', () => ({
     appMode:  'production',
-    aiConfig: { enabled: true, provider: 'jev' },
 }));
 
 const db = require('../services/db');
-const config = require('../config');
+const aiSettings = require('../services/ai-settings');
 const formsService = require('../services/forms-service');
 const formSchemaDoc = require('../services/form-schema-doc');
 const formRoutes = require('../routes/api/forms');
@@ -55,7 +60,7 @@ const structure = [
 describe('POST /api/forms/test-score (Scoring Simulator)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        config.aiConfig.enabled = true;
+        aiSettings.getActiveProviderId.mockResolvedValue('gemini-decision');
     });
 
     it('scores with AI when evaluation is enabled and stores nothing', async () => {
@@ -79,7 +84,7 @@ describe('POST /api/forms/test-score (Scoring Simulator)', () => {
     });
 
     it('skips AI when evaluation is disabled', async () => {
-        config.aiConfig.enabled = false;
+        aiSettings.getActiveProviderId.mockResolvedValue('none');
         formsService.calculateFormScore.mockResolvedValue({ achieved: 1, maximum: 4, feedback: {} });
 
         const res = await request(app)
